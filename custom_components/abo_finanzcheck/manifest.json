@@ -1,15 +1,17 @@
 {
   "domain": "abo_finanzcheck",
   "name": "Abo-Finanzcheck (CHF/THB)",
-  "codeowners": [],
+  "codeowners": [
+    "@spoon65"
+  ],
   "config_flow": true,
   "dependencies": [
     "persistent_notification"
   ],
-  "documentation": "https://github.com/",
+  "documentation": "https://github.com/spoon65/ha-abo-finanzcheck",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/",
+  "issue_tracker": "https://github.com/spoon65/ha-abo-finanzcheck/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "1.0.0"
