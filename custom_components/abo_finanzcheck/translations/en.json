@@ -1,0 +1,178 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Abo-Finanzcheck",
+        "description": "Reminders for subscriptions and recurring payments in CHF and THB. Add subscriptions afterwards via 'Add subscription'.",
+        "data": {
+          "reminder_time": "Reminder time",
+          "notify_action": "Notify action (optional)",
+          "persistent_notification": "Persistent notification in HA",
+          "manual_rate": "Manual exchange rate THB per CHF (optional)"
+        },
+        "data_description": {
+          "reminder_time": "Due payments are checked daily at this time.",
+          "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
+          "persistent_notification": "Also show a notification in the HA sidebar.",
+          "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h."
+        }
+      }
+    },
+    "error": {
+      "invalid_notify": "Format must be notify.<name>.",
+      "notify_not_found": "This notify action does not exist."
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "data": {
+          "reminder_time": "Reminder time",
+          "notify_action": "Notify action (optional)",
+          "persistent_notification": "Persistent notification in HA",
+          "manual_rate": "Manual exchange rate THB per CHF (optional)"
+        },
+        "data_description": {
+          "reminder_time": "Due payments are checked daily at this time.",
+          "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
+          "persistent_notification": "Also show a notification in the HA sidebar.",
+          "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h."
+        }
+      }
+    },
+    "error": {
+      "invalid_notify": "Format must be notify.<name>.",
+      "notify_not_found": "This notify action does not exist."
+    }
+  },
+  "config_subentries": {
+    "subscription": {
+      "entry_type": "Subscription",
+      "initiate_flow": {
+        "user": "Add subscription"
+      },
+      "step": {
+        "user": {
+          "title": "Add subscription",
+          "data": {
+            "name": "Name",
+            "amount": "Amount",
+            "currency": "Currency",
+            "interval": "Interval",
+            "start_date": "First/next due date",
+            "category": "Category",
+            "reminder_days": "Reminder (days before)",
+            "auto_advance": "Paid automatically",
+            "notes": "Notes"
+          },
+          "data_description": {
+            "start_date": "Further due dates are calculated from this date.",
+            "reminder_days": "Reminds X days before and on the due date.",
+            "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit subscription",
+          "data": {
+            "name": "Name",
+            "amount": "Amount",
+            "currency": "Currency",
+            "interval": "Interval",
+            "start_date": "First/next due date",
+            "category": "Category",
+            "reminder_days": "Reminder (days before)",
+            "auto_advance": "Paid automatically",
+            "notes": "Notes"
+          },
+          "data_description": {
+            "start_date": "Further due dates are calculated from this date.",
+            "reminder_days": "Reminds X days before and on the due date.",
+            "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder."
+          }
+        }
+      },
+      "error": {
+        "invalid_amount": "Amount must be greater than 0."
+      },
+      "abort": {
+        "reconfigure_successful": "Subscription saved."
+      }
+    }
+  },
+  "selector": {
+    "interval": {
+      "options": {
+        "weekly": "Weekly",
+        "biweekly": "Every 2 weeks",
+        "monthly": "Monthly",
+        "quarterly": "Quarterly",
+        "semiannual": "Semi-annually",
+        "yearly": "Yearly"
+      }
+    },
+    "category": {
+      "options": {
+        "streaming": "Streaming",
+        "software": "Software & apps",
+        "insurance": "Insurance",
+        "utilities": "Utilities & energy",
+        "telecom": "Phone & internet",
+        "housing": "Housing & rent",
+        "mobility": "Mobility",
+        "health": "Health & fitness",
+        "other": "Other"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_payment": {
+        "name": "Next payment"
+      },
+      "days_until": {
+        "name": "Days until payment"
+      },
+      "amount": {
+        "name": "Amount"
+      },
+      "monthly_total_chf": {
+        "name": "Monthly cost CHF"
+      },
+      "monthly_total_thb": {
+        "name": "Monthly cost THB"
+      },
+      "yearly_total_chf": {
+        "name": "Yearly cost CHF"
+      },
+      "yearly_total_thb": {
+        "name": "Yearly cost THB"
+      },
+      "exchange_rate": {
+        "name": "Exchange rate CHF→THB"
+      },
+      "upcoming_payment": {
+        "name": "Next due payment"
+      },
+      "due_soon": {
+        "name": "Due within 7 days"
+      }
+    },
+    "button": {
+      "mark_paid": {
+        "name": "Mark as paid"
+      },
+      "check_reminders": {
+        "name": "Check reminders now"
+      }
+    },
+    "calendar": {
+      "payments": {
+        "name": "Subscription payments"
+      }
+    }
+  }
+}

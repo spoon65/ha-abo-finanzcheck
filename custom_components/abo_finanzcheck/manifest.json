@@ -1,0 +1,16 @@
+{
+  "domain": "abo_finanzcheck",
+  "name": "Abo-Finanzcheck (CHF/THB)",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [
+    "persistent_notification"
+  ],
+  "documentation": "https://github.com/",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

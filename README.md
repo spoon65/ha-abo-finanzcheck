@@ -1,0 +1,88 @@
+# 💸 Abo-Finanzcheck (CHF / THB) für Home Assistant
+
+Custom Integration, die dich an Abos und wiederkehrende Zahlungen erinnert, in **Schweizer Franken und Thai Baht**, mit automatischer Umrechnung (EZB-Kurs).
+
+## Features
+
+- **Abos per UI** anlegen, bearbeiten und löschen (Config-Subentries, kein YAML).
+- Pro Abo: Betrag, Währung (CHF/THB), Intervall (wöchentlich bis jährlich), Fälligkeit, Kategorie, Vorlauf für die Erinnerung, Notizen.
+- **Automatisch abgebucht** (Lastschrift): Das Datum springt nach der Fälligkeit von selbst weiter. **Manuell**: Du drückst „Als bezahlt markieren“, bis dahin kommt täglich eine Erinnerung an die Überfälligkeit.
+- **Erinnerungen** X Tage vorher und am Fälligkeitstag, als
+  - Push über eine `notify.*`-Aktion (z. B. Companion-App),
+  - persistente HA-Benachrichtigung,
+  - Event `abo_finanzcheck_payment_due` für eigene Automationen.
+- **Summen** für Monat und Jahr, jeweils in CHF *und* THB, aufgeschlüsselt nach Kategorie (Attribut `by_category`).
+- **Wechselkurs** CHF→THB von frankfurter.dev (EZB, alle 6 h, kein API-Key) oder ein manueller Kurs.
+- **Kalender** mit allen Zahlungsterminen.
+
+## Installation
+
+1. Ordner `custom_components/abo_finanzcheck` nach `/config/custom_components/` kopieren (oder dieses Repo in HACS als Custom Repository hinzufügen).
+2. Home Assistant neu starten.
+3. **Einstellungen → Geräte & Dienste → Integration hinzufügen → „Abo-Finanzcheck“**.
+4. Auf der Integrationsseite **„Abo hinzufügen“** klicken, und zwar für jedes Abo einmal.
+
+Voraussetzung: Home Assistant 2025.6 oder neuer.
+
+## Entitäten
+
+| Entität | Was |
+|---|---|
+| `sensor.<abo>_nachste_zahlung` | Datum der nächsten Zahlung; Attribute: `amount_chf`, `amount_thb`, `days_until` … |
+| `sensor.<abo>_tage_bis_zahlung` | Tage bis fällig (negativ = überfällig) |
+| `sensor.<abo>_betrag` | Betrag in Originalwährung; Attribute `monthly_chf`/`monthly_thb` |
+| `button.<abo>_als_bezahlt_markieren` | Schiebt die Fälligkeit ein Intervall weiter |
+| `sensor.abo_finanzcheck_monatliche_kosten_chf` / `_thb` | Monatssumme |
+| `sensor.abo_finanzcheck_jahrliche_kosten_chf` / `_thb` | Jahressumme |
+| `sensor.abo_finanzcheck_wechselkurs_chf_thb` | THB pro CHF |
+| `sensor.abo_finanzcheck_nachste_fallige_zahlung` | Nächste Zahlung über alle Abos |
+| `sensor.abo_finanzcheck_fallig_in_7_tagen` | Anzahl; Attribut `payments` + `total_chf`/`total_thb` |
+| `button.abo_finanzcheck_erinnerungen_jetzt_prufen` | Erinnerungen sofort auslösen (zum Testen) |
+| `calendar.abo_finanzcheck_abo_zahlungen` | Kalender |
+
+> Die genauen Entity-IDs hängen von der Sprache deiner HA-Instanz ab. Prüfe sie unter *Einstellungen → Entitäten*.
+
+## Dashboard-Beispiel
+
+```yaml
+type: vertical-stack
+cards:
+  - type: glance
+    title: 💸 Abos
+    entities:
+      - entity: sensor.abo_finanzcheck_monatliche_kosten_chf
+        name: Monat CHF
+      - entity: sensor.abo_finanzcheck_monatliche_kosten_thb
+        name: Monat THB
+      - entity: sensor.abo_finanzcheck_fallig_in_7_tagen
+        name: Bald fällig
+      - entity: sensor.abo_finanzcheck_wechselkurs_chf_thb
+        name: Kurs
+  - type: calendar
+    entities:
+      - calendar.abo_finanzcheck_abo_zahlungen
+    initial_view: listWeek
+```
+
+## Automation-Beispiel (eigene Benachrichtigung)
+
+```yaml
+alias: Abo-Erinnerung an Telegram
+mode: queued
+triggers:
+  - trigger: event
+    event_type: abo_finanzcheck_payment_due
+actions:
+  - action: notify.telegram
+    data:
+      message: "{{ trigger.event.data.message }}"
+```
+
+Event-Daten: `name`, `amount`, `currency`, `amount_chf`, `amount_thb`, `due_date`, `days_until`, `category`, `interval`, `message`.
+
+## Tests
+
+```bash
+pip install pytest-homeassistant-custom-component
+pytest
+```

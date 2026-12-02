@@ -1,0 +1,178 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Abo-Finanzcheck",
+        "description": "Erinnerungen für Abos und wiederkehrende Zahlungen in CHF und THB. Abos fügst du danach über 'Abo hinzufügen' hinzu.",
+        "data": {
+          "reminder_time": "Uhrzeit für Erinnerungen",
+          "notify_action": "Benachrichtigungs-Aktion (optional)",
+          "persistent_notification": "Persistente Benachrichtigung in HA",
+          "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)"
+        },
+        "data_description": {
+          "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
+          "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
+          "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
+          "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert."
+        }
+      }
+    },
+    "error": {
+      "invalid_notify": "Format muss notify.<name> sein.",
+      "notify_not_found": "Diese Benachrichtigungs-Aktion existiert nicht."
+    },
+    "abort": {
+      "single_instance_allowed": "Abo-Finanzcheck ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Einstellungen",
+        "data": {
+          "reminder_time": "Uhrzeit für Erinnerungen",
+          "notify_action": "Benachrichtigungs-Aktion (optional)",
+          "persistent_notification": "Persistente Benachrichtigung in HA",
+          "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)"
+        },
+        "data_description": {
+          "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
+          "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
+          "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
+          "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert."
+        }
+      }
+    },
+    "error": {
+      "invalid_notify": "Format muss notify.<name> sein.",
+      "notify_not_found": "Diese Benachrichtigungs-Aktion existiert nicht."
+    }
+  },
+  "config_subentries": {
+    "subscription": {
+      "entry_type": "Abo",
+      "initiate_flow": {
+        "user": "Abo hinzufügen"
+      },
+      "step": {
+        "user": {
+          "title": "Abo hinzufügen",
+          "data": {
+            "name": "Name",
+            "amount": "Betrag",
+            "currency": "Währung",
+            "interval": "Intervall",
+            "start_date": "Erste/nächste Fälligkeit",
+            "category": "Kategorie",
+            "reminder_days": "Erinnerung (Tage vorher)",
+            "auto_advance": "Automatisch abgebucht",
+            "notes": "Notizen"
+          },
+          "data_description": {
+            "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
+            "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
+            "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert."
+          }
+        },
+        "reconfigure": {
+          "title": "Abo bearbeiten",
+          "data": {
+            "name": "Name",
+            "amount": "Betrag",
+            "currency": "Währung",
+            "interval": "Intervall",
+            "start_date": "Erste/nächste Fälligkeit",
+            "category": "Kategorie",
+            "reminder_days": "Erinnerung (Tage vorher)",
+            "auto_advance": "Automatisch abgebucht",
+            "notes": "Notizen"
+          },
+          "data_description": {
+            "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
+            "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
+            "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert."
+          }
+        }
+      },
+      "error": {
+        "invalid_amount": "Betrag muss größer als 0 sein."
+      },
+      "abort": {
+        "reconfigure_successful": "Abo gespeichert."
+      }
+    }
+  },
+  "selector": {
+    "interval": {
+      "options": {
+        "weekly": "Wöchentlich",
+        "biweekly": "Alle 2 Wochen",
+        "monthly": "Monatlich",
+        "quarterly": "Vierteljährlich",
+        "semiannual": "Halbjährlich",
+        "yearly": "Jährlich"
+      }
+    },
+    "category": {
+      "options": {
+        "streaming": "Streaming",
+        "software": "Software & Apps",
+        "insurance": "Versicherung",
+        "utilities": "Strom, Wasser & Energie",
+        "telecom": "Handy & Internet",
+        "housing": "Wohnen & Miete",
+        "mobility": "Mobilität",
+        "health": "Gesundheit & Fitness",
+        "other": "Sonstiges"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_payment": {
+        "name": "Nächste Zahlung"
+      },
+      "days_until": {
+        "name": "Tage bis Zahlung"
+      },
+      "amount": {
+        "name": "Betrag"
+      },
+      "monthly_total_chf": {
+        "name": "Monatliche Kosten CHF"
+      },
+      "monthly_total_thb": {
+        "name": "Monatliche Kosten THB"
+      },
+      "yearly_total_chf": {
+        "name": "Jährliche Kosten CHF"
+      },
+      "yearly_total_thb": {
+        "name": "Jährliche Kosten THB"
+      },
+      "exchange_rate": {
+        "name": "Wechselkurs CHF→THB"
+      },
+      "upcoming_payment": {
+        "name": "Nächste fällige Zahlung"
+      },
+      "due_soon": {
+        "name": "Fällig in 7 Tagen"
+      }
+    },
+    "button": {
+      "mark_paid": {
+        "name": "Als bezahlt markieren"
+      },
+      "check_reminders": {
+        "name": "Erinnerungen jetzt prüfen"
+      }
+    },
+    "calendar": {
+      "payments": {
+        "name": "Abo-Zahlungen"
+      }
+    }
+  }
+}

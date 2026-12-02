@@ -1,0 +1,108 @@
+from datetime import date
+from unittest.mock import patch
+
+from freezegun.api import FrozenDateTimeFactory
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from homeassistant import config_entries
+from homeassistant.config_entries import ConfigSubentryData
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.abo_finanzcheck.const import DOMAIN, EVENT_PAYMENT_DUE, RATE_API_URL
+from custom_components.abo_finanzcheck.models import Subscription, add_months
+
+
+def test_add_months_anchor():
+    assert add_months(date(2026, 1, 31), 1, 31) == date(2026, 2, 28)
+    assert add_months(date(2026, 2, 28), 1, 31) == date(2026, 3, 31)
+    assert add_months(date(2026, 11, 15), 3, 15) == date(2027, 2, 15)
+
+
+async def test_config_and_subentry_flow(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"notify_action": "foo"})
+    assert result["errors"] == {"notify_action": "invalid_notify"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"reminder_time": "09:00:00", "persistent_notification": True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.subentries.async_init((entry.entry_id, "subscription"), context={"source": "user"})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"name": "Netflix", "amount": 419.0, "currency": "THB", "interval": "monthly",
+         "start_date": "2026-12-05", "category": "streaming", "reminder_days": 3, "auto_advance": True},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.netflix_betrag") or hass.states.get("sensor.netflix_amount")
+    assert state is not None, [s.entity_id for s in hass.states.async_all()]
+    assert float(state.state) == 419.0
+
+
+async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    freezer.move_to("2026-12-02 08:00:00+00:00")
+    await hass.config.async_set_time_zone("UTC")
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Abo-Finanzcheck", data={},
+        options={"reminder_time": "09:00:00", "persistent_notification": True},
+        subentries_data=[
+            ConfigSubentryData(subentry_type="subscription", title="Swisscom", unique_id=None,
+                data={"amount": 60.0, "currency": "CHF", "interval": "monthly", "start_date": "2026-10-05",
+                      "category": "telecom", "reminder_days": 3, "auto_advance": True}),
+            ConfigSubentryData(subentry_type="subscription", title="Condo", unique_id=None,
+                data={"amount": 12000.0, "currency": "THB", "interval": "yearly", "start_date": "2026-11-30",
+                      "category": "housing", "reminder_days": 7, "auto_advance": False}),
+        ],
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    ids = sorted(s.entity_id for s in hass.states.async_all())
+    print(ids)
+
+    # auto-advanced: Oct 5 -> Dec 5
+    assert hass.states.get("sensor.swisscom_next_payment").state == "2026-12-05"
+    assert hass.states.get("sensor.swisscom_days_until_payment").state == "3"
+    # manual one stays overdue
+    assert hass.states.get("sensor.condo_next_payment").state == "2026-11-30"
+    # monthly: 60 CHF + 12000/12 THB = 1000 THB = 25 CHF -> 85 CHF / 3400 THB
+    assert float(hass.states.get("sensor.abo_finanzcheck_monthly_cost_chf").state) == 85.0
+    assert float(hass.states.get("sensor.abo_finanzcheck_monthly_cost_thb").state) == 3400.0
+    assert float(hass.states.get("sensor.abo_finanzcheck_yearly_cost_chf").state) == 1020.0
+    assert hass.states.get("sensor.abo_finanzcheck_due_within_7_days").state == "2"
+
+    events = async_capture_events(hass, EVENT_PAYMENT_DUE)
+    await hass.services.async_call("button", "press", {"entity_id": "button.abo_finanzcheck_check_reminders_now"}, blocking=True)
+    await hass.async_block_till_done()
+    names = sorted(e.data["name"] for e in events)
+    assert names == ["Condo", "Swisscom"], names
+    print([e.data["message"] for e in events])
+
+    await hass.services.async_call("button", "press", {"entity_id": "button.condo_mark_as_paid"}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.condo_next_payment").state == "2027-11-30"
+
+    # calendar
+    from homeassistant.util import dt as dt_util
+    cal = hass.data["calendar"].get_entity("calendar.abo_finanzcheck_subscription_payments")
+    evs = await cal.async_get_events(hass, dt_util.parse_datetime("2026-12-01T00:00:00+00:00"), dt_util.parse_datetime("2027-03-01T00:00:00+00:00"))
+    assert [e.start.isoformat() for e in evs] == ["2026-12-05", "2027-01-05", "2027-02-05"]
+
+    # scheduled daily check at 09:00 fires reminder again
+    events.clear()
+    freezer.move_to("2026-12-02 09:00:01+00:00")
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [e.data["name"] for e in events] == ["Swisscom"]
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
