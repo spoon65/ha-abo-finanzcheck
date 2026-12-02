@@ -6,7 +6,6 @@
         "description": "Budgetplaner für Einnahmen, Ausgaben und Zahlungserinnerungen in CHF und THB. Einträge (Lohn, Miete, Internet, Abos …) fügst du danach über 'Eintrag hinzufügen' hinzu.",
         "data": {
           "base_currency": "Hauptwährung",
-          "monthly_budget": "Monatsbudget für Ausgaben (optional)",
           "reminder_time": "Uhrzeit für Erinnerungen",
           "notify_action": "Benachrichtigungs-Aktion (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
@@ -17,8 +16,7 @@
           "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
           "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert.",
-          "base_currency": "Währung für Budget, Saldo & Co. Die andere Währung steht jeweils als Attribut dabei.",
-          "monthly_budget": "In der Hauptwährung. Leer lassen = kein Budget."
+          "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet)."
         }
       }
     },
@@ -36,7 +34,6 @@
         "title": "Einstellungen",
         "data": {
           "base_currency": "Hauptwährung",
-          "monthly_budget": "Monatsbudget für Ausgaben (optional)",
           "reminder_time": "Uhrzeit für Erinnerungen",
           "notify_action": "Benachrichtigungs-Aktion (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
@@ -47,8 +44,7 @@
           "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
           "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert.",
-          "base_currency": "Währung für Budget, Saldo & Co. Die andere Währung steht jeweils als Attribut dabei.",
-          "monthly_budget": "In der Hauptwährung. Leer lassen = kein Budget."
+          "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet)."
         }
       }
     },
@@ -70,7 +66,7 @@
             "entry_type": "Typ",
             "name": "Name",
             "amount": "Betrag",
-            "currency": "Währung",
+            "currency": "Konto / Währung",
             "interval": "Intervall",
             "start_date": "Erste/nächste Fälligkeit",
             "category": "Kategorie",
@@ -83,7 +79,8 @@
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
             "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
             "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
-            "reminders": "Bei Einnahmen meist aus."
+            "reminders": "Bei Einnahmen meist aus.",
+            "currency": "Auf welchem Konto läuft die Zahlung: CHF (Schweiz) oder THB (Thailand)."
           }
         },
         "reconfigure": {
@@ -92,7 +89,7 @@
             "entry_type": "Typ",
             "name": "Name",
             "amount": "Betrag",
-            "currency": "Währung",
+            "currency": "Konto / Währung",
             "interval": "Intervall",
             "start_date": "Erste/nächste Fälligkeit",
             "category": "Kategorie",
@@ -105,7 +102,8 @@
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
             "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
             "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
-            "reminders": "Bei Einnahmen meist aus."
+            "reminders": "Bei Einnahmen meist aus.",
+            "currency": "Auf welchem Konto läuft die Zahlung: CHF (Schweiz) oder THB (Thailand)."
           }
         }
       },
@@ -170,18 +168,6 @@
       "amount": {
         "name": "Betrag"
       },
-      "monthly_total_chf": {
-        "name": "Ausgaben pro Monat CHF"
-      },
-      "monthly_total_thb": {
-        "name": "Ausgaben pro Monat THB"
-      },
-      "yearly_total_chf": {
-        "name": "Ausgaben pro Jahr CHF"
-      },
-      "yearly_total_thb": {
-        "name": "Ausgaben pro Jahr THB"
-      },
       "exchange_rate": {
         "name": "Wechselkurs CHF→THB"
       },
@@ -191,39 +177,6 @@
       "due_soon": {
         "name": "Fällig in 7 Tagen"
       },
-      "income_monthly": {
-        "name": "Einnahmen pro Monat"
-      },
-      "balance_monthly": {
-        "name": "Saldo pro Monat"
-      },
-      "income_yearly": {
-        "name": "Einnahmen pro Jahr"
-      },
-      "balance_yearly": {
-        "name": "Saldo pro Jahr"
-      },
-      "this_month_income": {
-        "name": "Einnahmen diesen Monat"
-      },
-      "this_month_expenses": {
-        "name": "Ausgaben diesen Monat"
-      },
-      "this_month_balance": {
-        "name": "Saldo diesen Monat"
-      },
-      "this_month_open": {
-        "name": "Noch offen diesen Monat"
-      },
-      "this_year_income": {
-        "name": "Einnahmen dieses Jahr"
-      },
-      "this_year_expenses": {
-        "name": "Ausgaben dieses Jahr"
-      },
-      "this_year_balance": {
-        "name": "Saldo dieses Jahr"
-      },
       "budget_remaining": {
         "name": "Budget übrig"
       },
@@ -232,6 +185,36 @@
       },
       "budget_used": {
         "name": "Budget genutzt"
+      },
+      "income_avg_month": {
+        "name": "Einnahmen Ø Monat"
+      },
+      "expenses_avg_month": {
+        "name": "Ausgaben Ø Monat"
+      },
+      "balance_avg_month": {
+        "name": "Saldo Ø Monat"
+      },
+      "income_this_month": {
+        "name": "Einnahmen diesen Monat"
+      },
+      "expenses_this_month": {
+        "name": "Ausgaben diesen Monat"
+      },
+      "balance_this_month": {
+        "name": "Saldo diesen Monat"
+      },
+      "open_this_month": {
+        "name": "Noch offen diesen Monat"
+      },
+      "income_this_year": {
+        "name": "Einnahmen dieses Jahr"
+      },
+      "expenses_this_year": {
+        "name": "Ausgaben dieses Jahr"
+      },
+      "balance_this_year": {
+        "name": "Saldo dieses Jahr"
       }
     },
     "button": {
@@ -245,6 +228,16 @@
     "calendar": {
       "payments": {
         "name": "Abo-Zahlungen"
+      }
+    },
+    "number": {
+      "monthly_budget": {
+        "name": "Monatsbudget"
+      }
+    },
+    "todo": {
+      "open_payments": {
+        "name": "Offene Zahlungen"
       }
     }
   }

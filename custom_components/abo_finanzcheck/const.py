@@ -17,7 +17,6 @@ CONF_NOTIFY_ACTION: Final = "notify_action"
 CONF_PERSISTENT: Final = "persistent_notification"
 CONF_MANUAL_RATE: Final = "manual_rate"
 CONF_BASE_CURRENCY: Final = "base_currency"
-CONF_MONTHLY_BUDGET: Final = "monthly_budget"
 
 DEFAULT_REMINDER_TIME: Final = "09:00:00"
 

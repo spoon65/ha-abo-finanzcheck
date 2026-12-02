@@ -30,7 +30,6 @@ from .const import (
     CONF_ENTRY_TYPE,
     CONF_INTERVAL,
     CONF_MANUAL_RATE,
-    CONF_MONTHLY_BUDGET,
     CONF_NOTES,
     CONF_NOTIFY_ACTION,
     CONF_PERSISTENT,
@@ -57,9 +56,6 @@ def _settings_schema() -> vol.Schema:
         {
             vol.Required(CONF_BASE_CURRENCY, default=CURRENCY_CHF): selector.SelectSelector(
                 selector.SelectSelectorConfig(options=CURRENCIES, mode=selector.SelectSelectorMode.LIST)
-            ),
-            vol.Optional(CONF_MONTHLY_BUDGET): selector.NumberSelector(
-                selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX)
             ),
             vol.Required(CONF_REMINDER_TIME, default=DEFAULT_REMINDER_TIME): selector.TimeSelector(),
             vol.Optional(CONF_NOTIFY_ACTION): selector.TextSelector(),

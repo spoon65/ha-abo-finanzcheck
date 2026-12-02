@@ -15,19 +15,23 @@ Custom Integration, die dich an Abos und wiederkehrende Zahlungen erinnert, in *
 - **Wechselkurs** CHF→THB von frankfurter.dev (EZB, alle 6 h, kein API-Key) oder ein manueller Kurs.
 - **Kalender** mit allen Zahlungsterminen.
 
-## 📊 Budgetplaner (ab v1.1)
+## 📊 Budgetplaner mit zwei Konten (ab v1.2)
 
-Jeder Eintrag ist eine **💸 Ausgabe** (Miete, Internet, Versicherung, Abo …) oder eine **💰 Einnahme** (Lohn, Nebeneinkommen, Miete …).
+Jeder Eintrag ist eine **💸 Ausgabe** (Miete, Internet, Versicherung, Abo …) oder eine **💰 Einnahme** (Lohn, Nebeneinkommen …) und läuft über ein **Konto**: **CHF** (Schweiz) oder **THB** (Thailand).
+
+Pro Konto gibt es ein eigenes Gerät, **Konto CHF** bzw. **Konto THB**, mit Werten in Originalwährung. Dazu kommt das Gerät **Gesamt** mit beiden Konten, umgerechnet in die Hauptwährung.
 
 | Sensor | Bedeutung |
 |---|---|
-| Einnahmen / Saldo pro Monat & Jahr | Durchschnitt (jährliche Posten auf Monate verteilt) |
-| Einnahmen / Ausgaben / Saldo diesen Monat & dieses Jahr | Tatsächliche Termine im Kalendermonat bzw. -jahr |
+| Einnahmen / Ausgaben / Saldo Ø Monat | Durchschnitt (jährliche Posten auf Monate verteilt) |
+| … diesen Monat / dieses Jahr | Tatsächliche Termine im Kalendermonat bzw. -jahr |
 | Noch offen diesen Monat | Ausgaben bis Monatsende inkl. überfälliger |
 | Sparquote | (Einnahmen − Ausgaben) / Einnahmen |
-| Budget übrig / Budget genutzt | Gegen das optionale Monatsbudget |
+| Budget übrig / genutzt | Gegen das Monatsbudget des Kontos |
 
-Alle Budget-Sensoren laufen in der **Hauptwährung** (Einstellungen der Integration). Die Werte in CHF und THB stehen als Attribute `chf` und `thb` dabei.
+**Im Dashboard bedienbar:**
+- `number.konto_chf_monthly_budget` / `number.konto_thb_monthly_budget`: Monatsbudget direkt eintippen.
+- `todo.abo_finanzcheck_open_payments`: **Offene Zahlungen** (fällig bis Monatsende oder in 7 Tagen, inkl. überfälliger). **Abhaken = bezahlt**, die Fälligkeit springt aufs nächste Intervall.
 
 ## Installation
 

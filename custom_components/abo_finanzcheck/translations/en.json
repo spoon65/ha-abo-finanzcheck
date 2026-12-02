@@ -6,7 +6,6 @@
         "description": "Budget planner for income, expenses and payment reminders in CHF and THB. Add entries (salary, rent, internet, subscriptions …) afterwards via 'Add entry'.",
         "data": {
           "base_currency": "Main currency",
-          "monthly_budget": "Monthly spending budget (optional)",
           "reminder_time": "Reminder time",
           "notify_action": "Notify action (optional)",
           "persistent_notification": "Persistent notification in HA",
@@ -17,8 +16,7 @@
           "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
           "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h.",
-          "base_currency": "Currency for budget, balance etc. The other currency is available as an attribute.",
-          "monthly_budget": "In the main currency. Leave empty for no budget."
+          "base_currency": "Currency of the combined overview (both accounts converted)."
         }
       }
     },
@@ -36,7 +34,6 @@
         "title": "Settings",
         "data": {
           "base_currency": "Main currency",
-          "monthly_budget": "Monthly spending budget (optional)",
           "reminder_time": "Reminder time",
           "notify_action": "Notify action (optional)",
           "persistent_notification": "Persistent notification in HA",
@@ -47,8 +44,7 @@
           "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
           "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h.",
-          "base_currency": "Currency for budget, balance etc. The other currency is available as an attribute.",
-          "monthly_budget": "In the main currency. Leave empty for no budget."
+          "base_currency": "Currency of the combined overview (both accounts converted)."
         }
       }
     },
@@ -70,7 +66,7 @@
             "entry_type": "Type",
             "name": "Name",
             "amount": "Amount",
-            "currency": "Currency",
+            "currency": "Account / currency",
             "interval": "Interval",
             "start_date": "First/next due date",
             "category": "Category",
@@ -83,7 +79,8 @@
             "start_date": "Further due dates are calculated from this date.",
             "reminder_days": "Reminds X days before and on the due date.",
             "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
-            "reminders": "Usually off for income."
+            "reminders": "Usually off for income.",
+            "currency": "Which account the payment runs on: CHF (Switzerland) or THB (Thailand)."
           }
         },
         "reconfigure": {
@@ -92,7 +89,7 @@
             "entry_type": "Type",
             "name": "Name",
             "amount": "Amount",
-            "currency": "Currency",
+            "currency": "Account / currency",
             "interval": "Interval",
             "start_date": "First/next due date",
             "category": "Category",
@@ -105,7 +102,8 @@
             "start_date": "Further due dates are calculated from this date.",
             "reminder_days": "Reminds X days before and on the due date.",
             "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
-            "reminders": "Usually off for income."
+            "reminders": "Usually off for income.",
+            "currency": "Which account the payment runs on: CHF (Switzerland) or THB (Thailand)."
           }
         }
       },
@@ -170,18 +168,6 @@
       "amount": {
         "name": "Amount"
       },
-      "monthly_total_chf": {
-        "name": "Expenses per month CHF"
-      },
-      "monthly_total_thb": {
-        "name": "Expenses per month THB"
-      },
-      "yearly_total_chf": {
-        "name": "Expenses per year CHF"
-      },
-      "yearly_total_thb": {
-        "name": "Expenses per year THB"
-      },
       "exchange_rate": {
         "name": "Exchange rate CHF→THB"
       },
@@ -191,39 +177,6 @@
       "due_soon": {
         "name": "Due within 7 days"
       },
-      "income_monthly": {
-        "name": "Income per month"
-      },
-      "balance_monthly": {
-        "name": "Balance per month"
-      },
-      "income_yearly": {
-        "name": "Income per year"
-      },
-      "balance_yearly": {
-        "name": "Balance per year"
-      },
-      "this_month_income": {
-        "name": "Income this month"
-      },
-      "this_month_expenses": {
-        "name": "Expenses this month"
-      },
-      "this_month_balance": {
-        "name": "Balance this month"
-      },
-      "this_month_open": {
-        "name": "Still open this month"
-      },
-      "this_year_income": {
-        "name": "Income this year"
-      },
-      "this_year_expenses": {
-        "name": "Expenses this year"
-      },
-      "this_year_balance": {
-        "name": "Balance this year"
-      },
       "budget_remaining": {
         "name": "Budget remaining"
       },
@@ -232,6 +185,36 @@
       },
       "budget_used": {
         "name": "Budget used"
+      },
+      "income_avg_month": {
+        "name": "Income avg month"
+      },
+      "expenses_avg_month": {
+        "name": "Expenses avg month"
+      },
+      "balance_avg_month": {
+        "name": "Balance avg month"
+      },
+      "income_this_month": {
+        "name": "Income this month"
+      },
+      "expenses_this_month": {
+        "name": "Expenses this month"
+      },
+      "balance_this_month": {
+        "name": "Balance this month"
+      },
+      "open_this_month": {
+        "name": "Still open this month"
+      },
+      "income_this_year": {
+        "name": "Income this year"
+      },
+      "expenses_this_year": {
+        "name": "Expenses this year"
+      },
+      "balance_this_year": {
+        "name": "Balance this year"
       }
     },
     "button": {
@@ -245,6 +228,16 @@
     "calendar": {
       "payments": {
         "name": "Subscription payments"
+      }
+    },
+    "number": {
+      "monthly_budget": {
+        "name": "Monthly budget"
+      }
+    },
+    "todo": {
+      "open_payments": {
+        "name": "Open payments"
       }
     }
   }

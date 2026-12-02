@@ -53,7 +53,7 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
     entry = MockConfigEntry(
         domain=DOMAIN, title="Abo-Finanzcheck", data={},
-        options={"reminder_time": "09:00:00", "persistent_notification": True, "monthly_budget": 1000},
+        options={"reminder_time": "09:00:00", "persistent_notification": True},
         subentries_data=[
             ConfigSubentryData(subentry_type="subscription", title="Lohn", unique_id=None,
                 data={"entry_type": "income", "amount": 5000.0, "currency": "CHF", "interval": "monthly",
@@ -78,29 +78,47 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     assert hass.states.get("sensor.swisscom_days_until_payment").state == "3"
     # manual one stays overdue
     assert hass.states.get("sensor.condo_next_payment").state == "2026-11-30"
-    # monthly: 60 CHF + 12000/12 THB = 1000 THB = 25 CHF -> 85 CHF / 3400 THB
-    assert float(hass.states.get("sensor.abo_finanzcheck_expenses_per_month_chf").state) == 85.0
-    assert float(hass.states.get("sensor.abo_finanzcheck_expenses_per_month_thb").state) == 3400.0
-    assert float(hass.states.get("sensor.abo_finanzcheck_expenses_per_year_chf").state) == 1020.0
+    def val(eid):
+        st = hass.states.get(f"sensor.{eid}")
+        assert st is not None, eid
+        return None if st.state in ("unknown", "unavailable") else float(st.state)
+
+    # CHF account (own currency, no conversion)
+    assert val("konto_chf_income_avg_month") == 5000.0
+    assert val("konto_chf_expenses_avg_month") == 60.0
+    assert val("konto_chf_savings_rate") == 98.8
+    assert val("konto_chf_income_this_month") == 5000.0
+    assert val("konto_chf_expenses_this_month") == 60.0
+    assert val("konto_chf_balance_this_month") == 4940.0
+    assert val("konto_chf_still_open_this_month") == 60.0
+    assert val("konto_chf_balance_this_year") == 9820.0
+    # THB account
+    assert val("konto_thb_expenses_avg_month") == 1000.0
+    assert val("konto_thb_expenses_this_month") == 0.0
+    assert val("konto_thb_still_open_this_month") == 12000.0
+    assert val("konto_thb_expenses_this_year") == 12000.0
+    assert val("konto_thb_savings_rate") is None
+    # combined, converted to CHF (rate 40)
+    assert val("gesamt_balance_avg_month") == 4915.0
+    assert val("gesamt_still_open_this_month") == 360.0
+    assert val("gesamt_balance_this_year") == 9520.0
+    assert hass.states.get("sensor.gesamt_balance_this_year").attributes["thb"] == 380800.0
     assert hass.states.get("sensor.abo_finanzcheck_due_within_7_days").state == "2"
 
-    def val(eid):
-        st = hass.states.get(f"sensor.abo_finanzcheck_{eid}")
-        assert st is not None, eid
-        return float(st.state)
-    assert val("income_per_month") == 5000.0
-    assert hass.states.get("sensor.abo_finanzcheck_income_per_month").attributes["thb"] == 200000.0
-    assert val("balance_per_month") == 4915.0
-    assert val("savings_rate") == 98.3
-    assert val("income_this_month") == 5000.0
-    assert val("expenses_this_month") == 60.0
-    assert val("balance_this_month") == 4940.0
-    assert val("still_open_this_month") == 360.0
-    assert val("income_this_year") == 10000.0
-    assert val("expenses_this_year") == 480.0
-    assert val("balance_this_year") == 9520.0
-    assert val("budget_remaining") == 940.0
-    assert val("budget_used") == 6.0
+    # budget from the dashboard
+    assert val("konto_chf_budget_remaining") is None
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.konto_chf_monthly_budget", "value": 1000}, blocking=True)
+    await hass.async_block_till_done()
+    assert val("konto_chf_budget_remaining") == 940.0
+    assert val("konto_chf_budget_used") == 6.0
+
+    # open payments to-do list
+    todo = hass.states.get("todo.abo_finanzcheck_open_payments")
+    assert todo.state == "2"
+    resp = await hass.services.async_call("todo", "get_items", {"entity_id": "todo.abo_finanzcheck_open_payments"}, blocking=True, return_response=True)
+    items = resp["todo.abo_finanzcheck_open_payments"]["items"]
+    assert [i["summary"] for i in items] == ["Condo – 12,000.00 THB", "Swisscom – 60.00 CHF"]
+    print(items)
 
     events = async_capture_events(hass, EVENT_PAYMENT_DUE)
     await hass.services.async_call("button", "press", {"entity_id": "button.abo_finanzcheck_check_reminders_now"}, blocking=True)
@@ -109,9 +127,11 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     assert names == ["Condo", "Swisscom"], names
     print([e.data["message"] for e in events])
 
-    await hass.services.async_call("button", "press", {"entity_id": "button.condo_mark_as_paid"}, blocking=True)
+    await hass.services.async_call("todo", "update_item", {"entity_id": "todo.abo_finanzcheck_open_payments", "item": "Condo – 12,000.00 THB", "status": "completed"}, blocking=True)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.condo_next_payment").state == "2027-11-30"
+    assert hass.states.get("todo.abo_finanzcheck_open_payments").state == "1"
+    assert val("konto_thb_still_open_this_month") == 0.0
 
     # calendar
     from homeassistant.util import dt as dt_util

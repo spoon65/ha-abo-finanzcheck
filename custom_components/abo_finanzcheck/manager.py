@@ -20,7 +20,6 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_BASE_CURRENCY,
     CONF_MANUAL_RATE,
-    CONF_MONTHLY_BUDGET,
     CONF_NOTIFY_ACTION,
     CONF_PERSISTENT,
     CURRENCY_CHF,
@@ -86,12 +85,14 @@ class AboManager:
         self._store = store
         self._state: dict[str, dict[str, Any]] = {}
         self.last_rate: float | None = None
+        self.budgets: dict[str, float] = {}
         self.subscriptions: dict[str, Subscription] = {}
 
     # ---------------------------------------------------------------- storage
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.last_rate = data.get("last_rate")
+        self.budgets = data.get("budgets", {})
         stored: dict[str, dict[str, Any]] = data.get("subscriptions", {})
 
         self.subscriptions = {
@@ -110,7 +111,9 @@ class AboManager:
         await self._async_save()
 
     async def _async_save(self) -> None:
-        await self._store.async_save({"last_rate": self.last_rate, "subscriptions": self._state})
+        await self._store.async_save(
+            {"last_rate": self.last_rate, "budgets": self.budgets, "subscriptions": self._state}
+        )
 
     async def async_set_last_rate(self, rate: float) -> None:
         if rate != self.last_rate:
@@ -188,10 +191,21 @@ class AboManager:
     def base_currency(self) -> str:
         return self.entry.options.get(CONF_BASE_CURRENCY, CURRENCY_CHF)
 
-    @property
-    def monthly_budget(self) -> float | None:
-        budget = self.entry.options.get(CONF_MONTHLY_BUDGET)
-        return float(budget) if budget else None
+    def budget(self, account: str) -> float | None:
+        value = self.budgets.get(account)
+        return float(value) if value else None
+
+    async def async_set_budget(self, account: str, value: float) -> None:
+        self.budgets[account] = value
+        await self._async_save()
+        self._signal()
+
+    def _subs(self, income: bool, account: str | None) -> list[Subscription]:
+        """Entries of one kind, optionally only those booked on one account (currency)."""
+        return [
+            s for s in self.subscriptions.values()
+            if s.is_income == income and (account is None or s.currency == account)
+        ]
 
     def _sum(self, items: list[tuple[float, str]], currency: str) -> float | None:
         total = 0.0
@@ -202,38 +216,42 @@ class AboManager:
             total += value
         return round(total, 2)
 
-    def monthly_total(self, currency: str, income: bool = False) -> float | None:
+    def monthly_total(
+        self, currency: str, income: bool = False, account: str | None = None
+    ) -> float | None:
         """Normalised (average) monthly amount of all expenses or incomes."""
-        return self._sum(
-            [(s.monthly_amount, s.currency) for s in self.subscriptions.values() if s.is_income == income],
-            currency,
-        )
+        return self._sum([(s.monthly_amount, s.currency) for s in self._subs(income, account)], currency)
 
-    def period_total(self, currency: str, income: bool, start: date, end: date) -> float | None:
+    def period_total(
+        self, currency: str, income: bool, start: date, end: date, account: str | None = None
+    ) -> float | None:
         """Actual sum of all due dates in [start, end]."""
         return self._sum(
             [
                 (s.amount, s.currency)
-                for s in self.subscriptions.values()
-                if s.is_income == income
+                for s in self._subs(income, account)
                 for _ in s.occurrences(start, end)
             ],
             currency,
         )
 
-    def open_until(self, currency: str, end: date, income: bool = False) -> float | None:
-        """Still outstanding (incl. overdue) until ``end``, based on next due dates."""
-        items: list[tuple[float, str]] = []
-        for s in self.subscriptions.values():
-            if s.is_income != income:
-                continue
+    def open_items(self, end: date, income: bool = False, account: str | None = None) -> list[tuple[Subscription, date]]:
+        """Outstanding due dates (incl. overdue) until ``end``."""
+        items: list[tuple[Subscription, date]] = []
+        for s in self._subs(income, account):
             due = self.next_due(s.subentry_id)
             for _ in range(400):
                 if due > end:
                     break
-                items.append((s.amount, s.currency))
+                items.append((s, due))
                 due = s.next_after(due)
-        return self._sum(items, currency)
+        return sorted(items, key=lambda x: x[1])
+
+    def open_until(
+        self, currency: str, end: date, income: bool = False, account: str | None = None
+    ) -> float | None:
+        """Sum still outstanding (incl. overdue) until ``end``."""
+        return self._sum([(s.amount, s.currency) for s, _ in self.open_items(end, income, account)], currency)
 
     def payment_info(self, sub: Subscription) -> dict[str, Any]:
         sid = sub.subentry_id

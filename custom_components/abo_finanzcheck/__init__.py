@@ -11,7 +11,7 @@ from homeassistant.helpers.storage import Store
 from .const import CONF_REMINDER_TIME, DEFAULT_REMINDER_TIME, DOMAIN, STORAGE_VERSION
 from .manager import AboManager, RateCoordinator
 
-PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR]
+PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR, Platform.NUMBER, Platform.TODO]
 
 type AboConfigEntry = ConfigEntry[AboManager]
 

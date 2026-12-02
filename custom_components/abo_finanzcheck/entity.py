@@ -11,25 +11,55 @@ from .const import DOMAIN, SIGNAL_UPDATE
 from .manager import AboManager
 from .models import Subscription
 
+ACCOUNT_TOTAL = "total"
+
 
 class AboEntity(Entity):
-    """Shared behaviour: device info + update on dispatcher/coordinator."""
+    """Shared behaviour: device info + update on dispatcher/coordinator.
+
+    Devices: the hub, one per account (CHF / THB), one for the converted total,
+    and one per entry (subentry).
+    """
 
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, manager: AboManager, key: str, sub: Subscription | None = None) -> None:
+    def __init__(
+        self,
+        manager: AboManager,
+        key: str,
+        sub: Subscription | None = None,
+        account: str | None = None,
+    ) -> None:
         self.manager = manager
         self.sub = sub
+        self.account = account
         entry_id = manager.entry.entry_id
         self._attr_translation_key = key
-        self._attr_unique_id = f"{entry_id}_{sub.subentry_id if sub else 'hub'}_{key}"
+        if sub:
+            scope = sub.subentry_id
+        elif account:
+            scope = f"account_{account.lower()}"
+        else:
+            scope = "hub"
+        self._attr_unique_id = f"{entry_id}_{scope}_{key}"
+
         if sub:
             self._attr_device_info = DeviceInfo(
                 identifiers={(DOMAIN, sub.subentry_id)},
                 name=sub.name,
                 manufacturer="Abo-Finanzcheck",
-                model=f"Abo ({sub.currency})",
+                model=f"{'Einnahme' if sub.is_income else 'Ausgabe'} ({sub.currency})",
+                entry_type=DeviceEntryType.SERVICE,
+                via_device=(DOMAIN, entry_id),
+            )
+        elif account:
+            name = "Gesamt" if account == ACCOUNT_TOTAL else f"Konto {account}"
+            self._attr_device_info = DeviceInfo(
+                identifiers={(DOMAIN, f"{entry_id}_{account}")},
+                name=name,
+                manufacturer="Abo-Finanzcheck",
+                model="Budget",
                 entry_type=DeviceEntryType.SERVICE,
                 via_device=(DOMAIN, entry_id),
             )

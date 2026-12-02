@@ -1,0 +1,84 @@
+"""To-do list of open payments: tick an item in the dashboard to mark it paid."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from homeassistant.components.todo import (
+    TodoItem,
+    TodoItemStatus,
+    TodoListEntity,
+    TodoListEntityFeature,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import AboConfigEntry
+from .const import CURRENCY_CHF, CURRENCY_THB, DUE_SOON_DAYS
+from .entity import AboEntity
+from .manager import AboManager
+from .sensor import month_bounds
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: AboConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    async_add_entities([OpenPaymentsTodo(entry.runtime_data)])
+
+
+class OpenPaymentsTodo(AboEntity, TodoListEntity):
+    """Expenses due until month end (or within 7 days), incl. overdue.
+
+    Each entry appears once with its next due date; completing it advances
+    that entry to its following due date.
+    """
+
+    _attr_icon = "mdi:checkbox-marked-circle-outline"
+    _attr_supported_features = TodoListEntityFeature.UPDATE_TODO_ITEM
+
+    def __init__(self, manager: AboManager) -> None:
+        super().__init__(manager, "open_payments")
+
+    def _horizon(self):
+        today = self.manager.today()
+        return max(month_bounds(today)[1], today + timedelta(days=DUE_SOON_DAYS))
+
+    @property
+    def todo_items(self) -> list[TodoItem]:
+        m = self.manager
+        horizon = self._horizon()
+        items: list[TodoItem] = []
+        for sub in m.upcoming(income=False):
+            due = m.next_due(sub.subentry_id)
+            if due > horizon:
+                continue
+            other = CURRENCY_THB if sub.currency == CURRENCY_CHF else CURRENCY_CHF
+            conv = m.convert(sub.amount, sub.currency, other)
+            parts = [f"Konto {sub.currency}"]
+            if conv is not None:
+                parts.append(f"≈ {conv:,.2f} {other}")
+            parts.append("Lastschrift" if sub.auto_advance else "manuell bezahlen")
+            if sub.notes:
+                parts.append(sub.notes)
+            items.append(
+                TodoItem(
+                    uid=sub.subentry_id,
+                    summary=f"{sub.name} – {sub.amount:,.2f} {sub.currency}",
+                    status=TodoItemStatus.NEEDS_ACTION,
+                    due=due,
+                    description=" · ".join(parts),
+                )
+            )
+        return items
+
+    async def async_update_todo_item(self, item: TodoItem) -> None:
+        if item.uid not in self.manager.subscriptions:
+            raise HomeAssistantError("Unbekannter Eintrag")
+        if item.status == TodoItemStatus.COMPLETED:
+            await self.manager.async_mark_paid(item.uid)
+        else:
+            # Editing text/date is done via the entry's settings, not here.
+            self.async_write_ha_state()
