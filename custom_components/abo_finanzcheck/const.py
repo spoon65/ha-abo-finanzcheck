@@ -16,6 +16,8 @@ CONF_REMINDER_TIME: Final = "reminder_time"
 CONF_NOTIFY_ACTION: Final = "notify_action"
 CONF_PERSISTENT: Final = "persistent_notification"
 CONF_MANUAL_RATE: Final = "manual_rate"
+CONF_BASE_CURRENCY: Final = "base_currency"
+CONF_MONTHLY_BUDGET: Final = "monthly_budget"
 
 DEFAULT_REMINDER_TIME: Final = "09:00:00"
 
@@ -28,6 +30,12 @@ CONF_CATEGORY: Final = "category"
 CONF_REMINDER_DAYS: Final = "reminder_days"
 CONF_AUTO_ADVANCE: Final = "auto_advance"
 CONF_NOTES: Final = "notes"
+CONF_ENTRY_TYPE: Final = "entry_type"
+CONF_REMINDERS: Final = "reminders"
+
+TYPE_EXPENSE: Final = "expense"
+TYPE_INCOME: Final = "income"
+ENTRY_TYPES: Final = [TYPE_EXPENSE, TYPE_INCOME]
 
 DEFAULT_REMINDER_DAYS: Final = 3
 
@@ -45,17 +53,31 @@ MONTHLY_FACTOR: Final = {
     "yearly": 1 / 12,
 }
 
-CATEGORIES: Final = [
-    "streaming",
-    "software",
-    "insurance",
+EXPENSE_CATEGORIES: Final = [
+    "housing",
     "utilities",
     "telecom",
-    "housing",
+    "insurance",
     "mobility",
     "health",
+    "food",
+    "streaming",
+    "software",
+    "loans",
+    "taxes",
+    "education",
+    "savings",
     "other",
 ]
+INCOME_CATEGORIES: Final = [
+    "salary",
+    "side_income",
+    "rental_income",
+    "pension",
+    "investment",
+    "other_income",
+]
+CATEGORIES: Final = [*EXPENSE_CATEGORIES, *INCOME_CATEGORIES]
 
 DUE_SOON_DAYS: Final = 7
 

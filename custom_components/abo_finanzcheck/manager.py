@@ -18,7 +18,9 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_BASE_CURRENCY,
     CONF_MANUAL_RATE,
+    CONF_MONTHLY_BUDGET,
     CONF_NOTIFY_ACTION,
     CONF_PERSISTENT,
     CURRENCY_CHF,
@@ -155,11 +157,15 @@ class AboManager:
         await self._async_save()
         self._signal()
 
-    def upcoming(self) -> list[Subscription]:
-        return sorted(self.subscriptions.values(), key=lambda s: self.next_due(s.subentry_id))
+    def upcoming(self, income: bool | None = None) -> list[Subscription]:
+        subs = [s for s in self.subscriptions.values() if income is None or s.is_income == income]
+        return sorted(subs, key=lambda s: self.next_due(s.subentry_id))
 
     def due_soon(self) -> list[Subscription]:
-        return [s for s in self.upcoming() if self.days_until(s.subentry_id) <= DUE_SOON_DAYS]
+        return [
+            s for s in self.upcoming(income=False)
+            if self.days_until(s.subentry_id) <= DUE_SOON_DAYS
+        ]
 
     # --------------------------------------------------------------- currency
     @property
@@ -178,14 +184,56 @@ class AboManager:
             return amount / self.rate
         return None
 
-    def monthly_total(self, currency: str) -> float | None:
+    @property
+    def base_currency(self) -> str:
+        return self.entry.options.get(CONF_BASE_CURRENCY, CURRENCY_CHF)
+
+    @property
+    def monthly_budget(self) -> float | None:
+        budget = self.entry.options.get(CONF_MONTHLY_BUDGET)
+        return float(budget) if budget else None
+
+    def _sum(self, items: list[tuple[float, str]], currency: str) -> float | None:
         total = 0.0
-        for sub in self.subscriptions.values():
-            value = self.convert(sub.monthly_amount, sub.currency, currency)
+        for amount, cur in items:
+            value = self.convert(amount, cur, currency)
             if value is None:
                 return None
             total += value
         return round(total, 2)
+
+    def monthly_total(self, currency: str, income: bool = False) -> float | None:
+        """Normalised (average) monthly amount of all expenses or incomes."""
+        return self._sum(
+            [(s.monthly_amount, s.currency) for s in self.subscriptions.values() if s.is_income == income],
+            currency,
+        )
+
+    def period_total(self, currency: str, income: bool, start: date, end: date) -> float | None:
+        """Actual sum of all due dates in [start, end]."""
+        return self._sum(
+            [
+                (s.amount, s.currency)
+                for s in self.subscriptions.values()
+                if s.is_income == income
+                for _ in s.occurrences(start, end)
+            ],
+            currency,
+        )
+
+    def open_until(self, currency: str, end: date, income: bool = False) -> float | None:
+        """Still outstanding (incl. overdue) until ``end``, based on next due dates."""
+        items: list[tuple[float, str]] = []
+        for s in self.subscriptions.values():
+            if s.is_income != income:
+                continue
+            due = self.next_due(s.subentry_id)
+            for _ in range(400):
+                if due > end:
+                    break
+                items.append((s.amount, s.currency))
+                due = s.next_after(due)
+        return self._sum(items, currency)
 
     def payment_info(self, sub: Subscription) -> dict[str, Any]:
         sid = sub.subentry_id
@@ -198,6 +246,7 @@ class AboManager:
             "currency": sub.currency,
             "amount_chf": round(chf, 2) if chf is not None else None,
             "amount_thb": round(thb, 2) if thb is not None else None,
+            "entry_type": sub.entry_type,
             "interval": sub.interval,
             "category": sub.category,
             "due_date": self.next_due(sid).isoformat(),
@@ -218,6 +267,8 @@ class AboManager:
         if self._roll_forward():
             await self._async_save()
         for sub in self.upcoming():
+            if not sub.reminders:
+                continue
             days = self.days_until(sub.subentry_id)
             if days == sub.reminder_days or days == 0 or (days < 0 and not sub.auto_advance):
                 await self._async_remind(sub, days)
@@ -236,11 +287,18 @@ class AboManager:
         other = CURRENCY_THB if sub.currency == CURRENCY_CHF else CURRENCY_CHF
         converted = info[f"amount_{other.lower()}"]
         extra = f" (≈ {converted:,.2f} {other})" if converted is not None else ""
-        message = (
-            f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} "
-            f"fällig am {due:%d.%m.%Y} – {when}."
-        )
-        title = "💸 Abo-Erinnerung"
+        if sub.is_income:
+            message = (
+                f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} "
+                f"Eingang erwartet am {due:%d.%m.%Y} – {when}."
+            )
+            title = "💰 Einnahme erwartet"
+        else:
+            message = (
+                f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} "
+                f"fällig am {due:%d.%m.%Y} – {when}."
+            )
+            title = "💸 Zahlungserinnerung"
 
         self.hass.bus.async_fire(EVENT_PAYMENT_DUE, {**info, "message": message})
 

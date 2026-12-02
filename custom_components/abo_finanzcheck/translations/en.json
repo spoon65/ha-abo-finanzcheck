@@ -3,8 +3,10 @@
     "step": {
       "user": {
         "title": "Abo-Finanzcheck",
-        "description": "Reminders for subscriptions and recurring payments in CHF and THB. Add subscriptions afterwards via 'Add subscription'.",
+        "description": "Budget planner for income, expenses and payment reminders in CHF and THB. Add entries (salary, rent, internet, subscriptions …) afterwards via 'Add entry'.",
         "data": {
+          "base_currency": "Main currency",
+          "monthly_budget": "Monthly spending budget (optional)",
           "reminder_time": "Reminder time",
           "notify_action": "Notify action (optional)",
           "persistent_notification": "Persistent notification in HA",
@@ -14,7 +16,9 @@
           "reminder_time": "Due payments are checked daily at this time.",
           "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
-          "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h."
+          "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h.",
+          "base_currency": "Currency for budget, balance etc. The other currency is available as an attribute.",
+          "monthly_budget": "In the main currency. Leave empty for no budget."
         }
       }
     },
@@ -31,6 +35,8 @@
       "init": {
         "title": "Settings",
         "data": {
+          "base_currency": "Main currency",
+          "monthly_budget": "Monthly spending budget (optional)",
           "reminder_time": "Reminder time",
           "notify_action": "Notify action (optional)",
           "persistent_notification": "Persistent notification in HA",
@@ -40,7 +46,9 @@
           "reminder_time": "Due payments are checked daily at this time.",
           "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
-          "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h."
+          "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h.",
+          "base_currency": "Currency for budget, balance etc. The other currency is available as an attribute.",
+          "monthly_budget": "In the main currency. Leave empty for no budget."
         }
       }
     },
@@ -51,14 +59,15 @@
   },
   "config_subentries": {
     "subscription": {
-      "entry_type": "Subscription",
+      "entry_type": "Entry",
       "initiate_flow": {
-        "user": "Add subscription"
+        "user": "Add entry"
       },
       "step": {
         "user": {
-          "title": "Add subscription",
+          "title": "Add entry",
           "data": {
+            "entry_type": "Type",
             "name": "Name",
             "amount": "Amount",
             "currency": "Currency",
@@ -67,17 +76,20 @@
             "category": "Category",
             "reminder_days": "Reminder (days before)",
             "auto_advance": "Paid automatically",
-            "notes": "Notes"
+            "notes": "Notes",
+            "reminders": "Send reminders"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
             "reminder_days": "Reminds X days before and on the due date.",
-            "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder."
+            "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
+            "reminders": "Usually off for income."
           }
         },
         "reconfigure": {
-          "title": "Edit subscription",
+          "title": "Edit entry",
           "data": {
+            "entry_type": "Type",
             "name": "Name",
             "amount": "Amount",
             "currency": "Currency",
@@ -86,12 +98,14 @@
             "category": "Category",
             "reminder_days": "Reminder (days before)",
             "auto_advance": "Paid automatically",
-            "notes": "Notes"
+            "notes": "Notes",
+            "reminders": "Send reminders"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
             "reminder_days": "Reminds X days before and on the due date.",
-            "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder."
+            "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
+            "reminders": "Usually off for income."
           }
         }
       },
@@ -116,15 +130,32 @@
     },
     "category": {
       "options": {
-        "streaming": "Streaming",
-        "software": "Software & apps",
-        "insurance": "Insurance",
-        "utilities": "Utilities & energy",
-        "telecom": "Phone & internet",
         "housing": "Housing & rent",
+        "utilities": "Utilities & energy",
+        "telecom": "Internet & phone",
+        "insurance": "Insurance",
         "mobility": "Mobility",
         "health": "Health & fitness",
-        "other": "Other"
+        "food": "Groceries & household",
+        "streaming": "Streaming",
+        "software": "Software & apps",
+        "loans": "Loans & instalments",
+        "taxes": "Taxes & fees",
+        "education": "Education & kids",
+        "savings": "Savings & pension plan",
+        "other": "Other expenses",
+        "salary": "Salary",
+        "side_income": "Side income",
+        "rental_income": "Rental income",
+        "pension": "Pension",
+        "investment": "Interest & dividends",
+        "other_income": "Other income"
+      }
+    },
+    "entry_type": {
+      "options": {
+        "expense": "💸 Expense",
+        "income": "💰 Income"
       }
     }
   },
@@ -140,16 +171,16 @@
         "name": "Amount"
       },
       "monthly_total_chf": {
-        "name": "Monthly cost CHF"
+        "name": "Expenses per month CHF"
       },
       "monthly_total_thb": {
-        "name": "Monthly cost THB"
+        "name": "Expenses per month THB"
       },
       "yearly_total_chf": {
-        "name": "Yearly cost CHF"
+        "name": "Expenses per year CHF"
       },
       "yearly_total_thb": {
-        "name": "Yearly cost THB"
+        "name": "Expenses per year THB"
       },
       "exchange_rate": {
         "name": "Exchange rate CHF→THB"
@@ -159,6 +190,48 @@
       },
       "due_soon": {
         "name": "Due within 7 days"
+      },
+      "income_monthly": {
+        "name": "Income per month"
+      },
+      "balance_monthly": {
+        "name": "Balance per month"
+      },
+      "income_yearly": {
+        "name": "Income per year"
+      },
+      "balance_yearly": {
+        "name": "Balance per year"
+      },
+      "this_month_income": {
+        "name": "Income this month"
+      },
+      "this_month_expenses": {
+        "name": "Expenses this month"
+      },
+      "this_month_balance": {
+        "name": "Balance this month"
+      },
+      "this_month_open": {
+        "name": "Still open this month"
+      },
+      "this_year_income": {
+        "name": "Income this year"
+      },
+      "this_year_expenses": {
+        "name": "Expenses this year"
+      },
+      "this_year_balance": {
+        "name": "Balance this year"
+      },
+      "budget_remaining": {
+        "name": "Budget remaining"
+      },
+      "savings_rate": {
+        "name": "Savings rate"
+      },
+      "budget_used": {
+        "name": "Budget used"
       }
     },
     "button": {

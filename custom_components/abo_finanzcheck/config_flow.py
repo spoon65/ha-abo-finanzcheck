@@ -24,23 +24,29 @@ from .const import (
     CATEGORIES,
     CONF_AMOUNT,
     CONF_AUTO_ADVANCE,
+    CONF_BASE_CURRENCY,
     CONF_CATEGORY,
     CONF_CURRENCY,
+    CONF_ENTRY_TYPE,
     CONF_INTERVAL,
     CONF_MANUAL_RATE,
+    CONF_MONTHLY_BUDGET,
     CONF_NOTES,
     CONF_NOTIFY_ACTION,
     CONF_PERSISTENT,
     CONF_REMINDER_DAYS,
     CONF_REMINDER_TIME,
+    CONF_REMINDERS,
     CONF_START_DATE,
     CURRENCIES,
     CURRENCY_CHF,
     DEFAULT_REMINDER_DAYS,
     DEFAULT_REMINDER_TIME,
     DOMAIN,
+    ENTRY_TYPES,
     INTERVALS,
     SUBENTRY_TYPE,
+    TYPE_EXPENSE,
 )
 
 _NOTIFY_RE = re.compile(r"^notify\.[a-z0-9_]+$")
@@ -49,6 +55,12 @@ _NOTIFY_RE = re.compile(r"^notify\.[a-z0-9_]+$")
 def _settings_schema() -> vol.Schema:
     return vol.Schema(
         {
+            vol.Required(CONF_BASE_CURRENCY, default=CURRENCY_CHF): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=CURRENCIES, mode=selector.SelectSelectorMode.LIST)
+            ),
+            vol.Optional(CONF_MONTHLY_BUDGET): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX)
+            ),
             vol.Required(CONF_REMINDER_TIME, default=DEFAULT_REMINDER_TIME): selector.TimeSelector(),
             vol.Optional(CONF_NOTIFY_ACTION): selector.TextSelector(),
             vol.Required(CONF_PERSISTENT, default=True): selector.BooleanSelector(),
@@ -122,6 +134,13 @@ class AboOptionsFlow(OptionsFlow):
 def _subscription_schema() -> vol.Schema:
     return vol.Schema(
         {
+            vol.Required(CONF_ENTRY_TYPE, default=TYPE_EXPENSE): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=ENTRY_TYPES,
+                    translation_key="entry_type",
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
             vol.Required(CONF_NAME): selector.TextSelector(),
             vol.Required(CONF_AMOUNT): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=0, step=0.01, mode=selector.NumberSelectorMode.BOX)
@@ -147,6 +166,7 @@ def _subscription_schema() -> vol.Schema:
             vol.Required(CONF_REMINDER_DAYS, default=DEFAULT_REMINDER_DAYS): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=0, max=60, step=1, mode=selector.NumberSelectorMode.BOX)
             ),
+            vol.Required(CONF_REMINDERS, default=True): selector.BooleanSelector(),
             vol.Required(CONF_AUTO_ADVANCE, default=True): selector.BooleanSelector(),
             vol.Optional(CONF_NOTES): selector.TextSelector(
                 selector.TextSelectorConfig(multiline=True)

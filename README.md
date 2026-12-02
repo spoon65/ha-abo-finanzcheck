@@ -15,6 +15,20 @@ Custom Integration, die dich an Abos und wiederkehrende Zahlungen erinnert, in *
 - **Wechselkurs** CHF→THB von frankfurter.dev (EZB, alle 6 h, kein API-Key) oder ein manueller Kurs.
 - **Kalender** mit allen Zahlungsterminen.
 
+## 📊 Budgetplaner (ab v1.1)
+
+Jeder Eintrag ist eine **💸 Ausgabe** (Miete, Internet, Versicherung, Abo …) oder eine **💰 Einnahme** (Lohn, Nebeneinkommen, Miete …).
+
+| Sensor | Bedeutung |
+|---|---|
+| Einnahmen / Saldo pro Monat & Jahr | Durchschnitt (jährliche Posten auf Monate verteilt) |
+| Einnahmen / Ausgaben / Saldo diesen Monat & dieses Jahr | Tatsächliche Termine im Kalendermonat bzw. -jahr |
+| Noch offen diesen Monat | Ausgaben bis Monatsende inkl. überfälliger |
+| Sparquote | (Einnahmen − Ausgaben) / Einnahmen |
+| Budget übrig / Budget genutzt | Gegen das optionale Monatsbudget |
+
+Alle Budget-Sensoren laufen in der **Hauptwährung** (Einstellungen der Integration). Die Werte in CHF und THB stehen als Attribute `chf` und `thb` dabei.
+
 ## Installation
 
 1. Ordner `custom_components/abo_finanzcheck` nach `/config/custom_components/` kopieren (oder dieses Repo in HACS als Custom Repository hinzufügen).

@@ -53,8 +53,12 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
     entry = MockConfigEntry(
         domain=DOMAIN, title="Abo-Finanzcheck", data={},
-        options={"reminder_time": "09:00:00", "persistent_notification": True},
+        options={"reminder_time": "09:00:00", "persistent_notification": True, "monthly_budget": 1000},
         subentries_data=[
+            ConfigSubentryData(subentry_type="subscription", title="Lohn", unique_id=None,
+                data={"entry_type": "income", "amount": 5000.0, "currency": "CHF", "interval": "monthly",
+                      "start_date": "2026-11-25", "category": "salary", "reminder_days": 0,
+                      "reminders": False, "auto_advance": True}),
             ConfigSubentryData(subentry_type="subscription", title="Swisscom", unique_id=None,
                 data={"amount": 60.0, "currency": "CHF", "interval": "monthly", "start_date": "2026-10-05",
                       "category": "telecom", "reminder_days": 3, "auto_advance": True}),
@@ -75,10 +79,28 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     # manual one stays overdue
     assert hass.states.get("sensor.condo_next_payment").state == "2026-11-30"
     # monthly: 60 CHF + 12000/12 THB = 1000 THB = 25 CHF -> 85 CHF / 3400 THB
-    assert float(hass.states.get("sensor.abo_finanzcheck_monthly_cost_chf").state) == 85.0
-    assert float(hass.states.get("sensor.abo_finanzcheck_monthly_cost_thb").state) == 3400.0
-    assert float(hass.states.get("sensor.abo_finanzcheck_yearly_cost_chf").state) == 1020.0
+    assert float(hass.states.get("sensor.abo_finanzcheck_expenses_per_month_chf").state) == 85.0
+    assert float(hass.states.get("sensor.abo_finanzcheck_expenses_per_month_thb").state) == 3400.0
+    assert float(hass.states.get("sensor.abo_finanzcheck_expenses_per_year_chf").state) == 1020.0
     assert hass.states.get("sensor.abo_finanzcheck_due_within_7_days").state == "2"
+
+    def val(eid):
+        st = hass.states.get(f"sensor.abo_finanzcheck_{eid}")
+        assert st is not None, eid
+        return float(st.state)
+    assert val("income_per_month") == 5000.0
+    assert hass.states.get("sensor.abo_finanzcheck_income_per_month").attributes["thb"] == 200000.0
+    assert val("balance_per_month") == 4915.0
+    assert val("savings_rate") == 98.3
+    assert val("income_this_month") == 5000.0
+    assert val("expenses_this_month") == 60.0
+    assert val("balance_this_month") == 4940.0
+    assert val("still_open_this_month") == 360.0
+    assert val("income_this_year") == 10000.0
+    assert val("expenses_this_year") == 480.0
+    assert val("balance_this_year") == 9520.0
+    assert val("budget_remaining") == 940.0
+    assert val("budget_used") == 6.0
 
     events = async_capture_events(hass, EVENT_PAYMENT_DUE)
     await hass.services.async_call("button", "press", {"entity_id": "button.abo_finanzcheck_check_reminders_now"}, blocking=True)
@@ -95,7 +117,8 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     from homeassistant.util import dt as dt_util
     cal = hass.data["calendar"].get_entity("calendar.abo_finanzcheck_subscription_payments")
     evs = await cal.async_get_events(hass, dt_util.parse_datetime("2026-12-01T00:00:00+00:00"), dt_util.parse_datetime("2027-03-01T00:00:00+00:00"))
-    assert [e.start.isoformat() for e in evs] == ["2026-12-05", "2027-01-05", "2027-02-05"]
+    assert [e.start.isoformat() for e in evs if "Swisscom" in e.summary] == ["2026-12-05", "2027-01-05", "2027-02-05"]
+    assert [e.summary for e in evs if "Lohn" in e.summary][0].startswith("💰")
 
     # scheduled daily check at 09:00 fires reminder again
     events.clear()

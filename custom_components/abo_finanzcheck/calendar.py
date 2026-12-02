@@ -33,14 +33,14 @@ class PaymentCalendar(AboEntity, CalendarEntity):
         return CalendarEvent(
             start=day,
             end=day + timedelta(days=1),
-            summary=f"💸 {sub.name}: {sub.amount:,.2f} {sub.currency}",
+            summary=f"{'💰' if sub.is_income else '💸'} {sub.name}: {sub.amount:,.2f} {sub.currency}",
             description=sub.notes or None,
             uid=f"{sub.subentry_id}_{day.isoformat()}",
         )
 
     @property
     def event(self) -> CalendarEvent | None:
-        upcoming = self.manager.upcoming()
+        upcoming = self.manager.upcoming(income=False)
         if not upcoming:
             return None
         sub = upcoming[0]

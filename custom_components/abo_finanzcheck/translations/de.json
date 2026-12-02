@@ -3,8 +3,10 @@
     "step": {
       "user": {
         "title": "Abo-Finanzcheck",
-        "description": "Erinnerungen für Abos und wiederkehrende Zahlungen in CHF und THB. Abos fügst du danach über 'Abo hinzufügen' hinzu.",
+        "description": "Budgetplaner für Einnahmen, Ausgaben und Zahlungserinnerungen in CHF und THB. Einträge (Lohn, Miete, Internet, Abos …) fügst du danach über 'Eintrag hinzufügen' hinzu.",
         "data": {
+          "base_currency": "Hauptwährung",
+          "monthly_budget": "Monatsbudget für Ausgaben (optional)",
           "reminder_time": "Uhrzeit für Erinnerungen",
           "notify_action": "Benachrichtigungs-Aktion (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
@@ -14,7 +16,9 @@
           "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
           "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
-          "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert."
+          "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert.",
+          "base_currency": "Währung für Budget, Saldo & Co. Die andere Währung steht jeweils als Attribut dabei.",
+          "monthly_budget": "In der Hauptwährung. Leer lassen = kein Budget."
         }
       }
     },
@@ -31,6 +35,8 @@
       "init": {
         "title": "Einstellungen",
         "data": {
+          "base_currency": "Hauptwährung",
+          "monthly_budget": "Monatsbudget für Ausgaben (optional)",
           "reminder_time": "Uhrzeit für Erinnerungen",
           "notify_action": "Benachrichtigungs-Aktion (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
@@ -40,7 +46,9 @@
           "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
           "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
-          "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert."
+          "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert.",
+          "base_currency": "Währung für Budget, Saldo & Co. Die andere Währung steht jeweils als Attribut dabei.",
+          "monthly_budget": "In der Hauptwährung. Leer lassen = kein Budget."
         }
       }
     },
@@ -51,14 +59,15 @@
   },
   "config_subentries": {
     "subscription": {
-      "entry_type": "Abo",
+      "entry_type": "Eintrag",
       "initiate_flow": {
-        "user": "Abo hinzufügen"
+        "user": "Eintrag hinzufügen"
       },
       "step": {
         "user": {
-          "title": "Abo hinzufügen",
+          "title": "Eintrag hinzufügen",
           "data": {
+            "entry_type": "Typ",
             "name": "Name",
             "amount": "Betrag",
             "currency": "Währung",
@@ -67,17 +76,20 @@
             "category": "Kategorie",
             "reminder_days": "Erinnerung (Tage vorher)",
             "auto_advance": "Automatisch abgebucht",
-            "notes": "Notizen"
+            "notes": "Notizen",
+            "reminders": "Erinnerungen senden"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
             "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
-            "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert."
+            "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
+            "reminders": "Bei Einnahmen meist aus."
           }
         },
         "reconfigure": {
-          "title": "Abo bearbeiten",
+          "title": "Eintrag bearbeiten",
           "data": {
+            "entry_type": "Typ",
             "name": "Name",
             "amount": "Betrag",
             "currency": "Währung",
@@ -86,12 +98,14 @@
             "category": "Kategorie",
             "reminder_days": "Erinnerung (Tage vorher)",
             "auto_advance": "Automatisch abgebucht",
-            "notes": "Notizen"
+            "notes": "Notizen",
+            "reminders": "Erinnerungen senden"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
             "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
-            "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert."
+            "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
+            "reminders": "Bei Einnahmen meist aus."
           }
         }
       },
@@ -116,15 +130,32 @@
     },
     "category": {
       "options": {
-        "streaming": "Streaming",
-        "software": "Software & Apps",
-        "insurance": "Versicherung",
-        "utilities": "Strom, Wasser & Energie",
-        "telecom": "Handy & Internet",
         "housing": "Wohnen & Miete",
+        "utilities": "Strom, Wasser & Energie",
+        "telecom": "Internet & Handy",
+        "insurance": "Versicherung",
         "mobility": "Mobilität",
         "health": "Gesundheit & Fitness",
-        "other": "Sonstiges"
+        "food": "Lebensmittel & Haushalt",
+        "streaming": "Streaming",
+        "software": "Software & Apps",
+        "loans": "Kredite & Raten",
+        "taxes": "Steuern & Gebühren",
+        "education": "Bildung & Kinder",
+        "savings": "Sparen & Vorsorge",
+        "other": "Sonstige Ausgaben",
+        "salary": "Lohn & Gehalt",
+        "side_income": "Nebeneinkommen",
+        "rental_income": "Mieteinnahmen",
+        "pension": "Rente & Pension",
+        "investment": "Zinsen & Dividenden",
+        "other_income": "Sonstige Einnahmen"
+      }
+    },
+    "entry_type": {
+      "options": {
+        "expense": "💸 Ausgabe",
+        "income": "💰 Einnahme"
       }
     }
   },
@@ -140,16 +171,16 @@
         "name": "Betrag"
       },
       "monthly_total_chf": {
-        "name": "Monatliche Kosten CHF"
+        "name": "Ausgaben pro Monat CHF"
       },
       "monthly_total_thb": {
-        "name": "Monatliche Kosten THB"
+        "name": "Ausgaben pro Monat THB"
       },
       "yearly_total_chf": {
-        "name": "Jährliche Kosten CHF"
+        "name": "Ausgaben pro Jahr CHF"
       },
       "yearly_total_thb": {
-        "name": "Jährliche Kosten THB"
+        "name": "Ausgaben pro Jahr THB"
       },
       "exchange_rate": {
         "name": "Wechselkurs CHF→THB"
@@ -159,6 +190,48 @@
       },
       "due_soon": {
         "name": "Fällig in 7 Tagen"
+      },
+      "income_monthly": {
+        "name": "Einnahmen pro Monat"
+      },
+      "balance_monthly": {
+        "name": "Saldo pro Monat"
+      },
+      "income_yearly": {
+        "name": "Einnahmen pro Jahr"
+      },
+      "balance_yearly": {
+        "name": "Saldo pro Jahr"
+      },
+      "this_month_income": {
+        "name": "Einnahmen diesen Monat"
+      },
+      "this_month_expenses": {
+        "name": "Ausgaben diesen Monat"
+      },
+      "this_month_balance": {
+        "name": "Saldo diesen Monat"
+      },
+      "this_month_open": {
+        "name": "Noch offen diesen Monat"
+      },
+      "this_year_income": {
+        "name": "Einnahmen dieses Jahr"
+      },
+      "this_year_expenses": {
+        "name": "Ausgaben dieses Jahr"
+      },
+      "this_year_balance": {
+        "name": "Saldo dieses Jahr"
+      },
+      "budget_remaining": {
+        "name": "Budget übrig"
+      },
+      "savings_rate": {
+        "name": "Sparquote"
+      },
+      "budget_used": {
+        "name": "Budget genutzt"
       }
     },
     "button": {

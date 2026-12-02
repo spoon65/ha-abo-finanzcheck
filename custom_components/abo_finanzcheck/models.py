@@ -13,14 +13,18 @@ from .const import (
     CONF_AUTO_ADVANCE,
     CONF_CATEGORY,
     CONF_CURRENCY,
+    CONF_ENTRY_TYPE,
     CONF_INTERVAL,
     CONF_NOTES,
     CONF_REMINDER_DAYS,
+    CONF_REMINDERS,
     CONF_START_DATE,
     DEFAULT_REMINDER_DAYS,
     INTERVAL_MONTHS,
     INTERVAL_WEEKS,
     MONTHLY_FACTOR,
+    TYPE_EXPENSE,
+    TYPE_INCOME,
 )
 
 
@@ -46,6 +50,8 @@ class Subscription:
     reminder_days: int
     auto_advance: bool
     notes: str
+    entry_type: str = TYPE_EXPENSE
+    reminders: bool = True
 
     @classmethod
     def from_data(cls, subentry_id: str, title: str, data: Mapping[str, Any]) -> Subscription:
@@ -61,7 +67,13 @@ class Subscription:
             reminder_days=int(data.get(CONF_REMINDER_DAYS, DEFAULT_REMINDER_DAYS)),
             auto_advance=bool(data.get(CONF_AUTO_ADVANCE, True)),
             notes=data.get(CONF_NOTES, ""),
+            entry_type=data.get(CONF_ENTRY_TYPE, TYPE_EXPENSE),
+            reminders=bool(data.get(CONF_REMINDERS, True)),
         )
+
+    @property
+    def is_income(self) -> bool:
+        return self.entry_type == TYPE_INCOME
 
     @property
     def monthly_amount(self) -> float:
