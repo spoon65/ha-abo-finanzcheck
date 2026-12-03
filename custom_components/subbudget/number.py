@@ -6,22 +6,22 @@ from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import AboConfigEntry
+from . import SubBudgetConfigEntry
 from .const import CURRENCIES
-from .entity import AboEntity
-from .manager import AboManager
+from .entity import SubBudgetEntity
+from .manager import SubBudgetManager
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AboConfigEntry,
+    entry: SubBudgetConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     manager = entry.runtime_data
     async_add_entities([BudgetNumber(manager, cur) for cur in CURRENCIES])
 
 
-class BudgetNumber(AboEntity, NumberEntity):
+class BudgetNumber(SubBudgetEntity, NumberEntity):
     """Monthly spending budget of one account (0 = no budget)."""
 
     _attr_icon = "mdi:wallet-outline"
@@ -30,7 +30,7 @@ class BudgetNumber(AboEntity, NumberEntity):
     _attr_native_max_value = 100_000_000
     _attr_native_step = 1
 
-    def __init__(self, manager: AboManager, account: str) -> None:
+    def __init__(self, manager: SubBudgetManager, account: str) -> None:
         super().__init__(manager, "monthly_budget", account=account)
         self._attr_native_unit_of_measurement = account
 

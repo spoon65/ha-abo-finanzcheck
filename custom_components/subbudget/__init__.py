@@ -1,4 +1,4 @@
-"""Abo-Finanzcheck: subscription payment reminders in CHF and THB."""
+"""SubBudget: subscription payment reminders in CHF and THB."""
 
 from __future__ import annotations
 
@@ -9,20 +9,20 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 
 from .const import CONF_REMINDER_TIME, DEFAULT_REMINDER_TIME, DOMAIN, STORAGE_VERSION
-from .manager import AboManager, RateCoordinator
+from .manager import SubBudgetManager, RateCoordinator
 
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR, Platform.NUMBER, Platform.TODO]
 
-type AboConfigEntry = ConfigEntry[AboManager]
+type SubBudgetConfigEntry = ConfigEntry[SubBudgetManager]
 
 
 def _store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: AboConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: SubBudgetConfigEntry) -> bool:
     """Set up from a config entry."""
-    manager = AboManager(hass, entry, _store(hass, entry))
+    manager = SubBudgetManager(hass, entry, _store(hass, entry))
     await manager.async_load()
 
     manager.coordinator = RateCoordinator(hass, entry, manager)
@@ -47,12 +47,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: AboConfigEntry) -> bool:
     return True
 
 
-async def _async_reload(hass: HomeAssistant, entry: AboConfigEntry) -> None:
+async def _async_reload(hass: HomeAssistant, entry: SubBudgetConfigEntry) -> None:
     """Reload when options or subscriptions change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: AboConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: SubBudgetConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 

@@ -8,13 +8,13 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN, SIGNAL_UPDATE
-from .manager import AboManager
+from .manager import SubBudgetManager
 from .models import Subscription
 
 ACCOUNT_TOTAL = "total"
 
 
-class AboEntity(Entity):
+class SubBudgetEntity(Entity):
     """Shared behaviour: device info + update on dispatcher/coordinator.
 
     Devices: the hub, one per account (CHF / THB), one for the converted total,
@@ -26,7 +26,7 @@ class AboEntity(Entity):
 
     def __init__(
         self,
-        manager: AboManager,
+        manager: SubBudgetManager,
         key: str,
         sub: Subscription | None = None,
         account: str | None = None,
@@ -48,7 +48,7 @@ class AboEntity(Entity):
             self._attr_device_info = DeviceInfo(
                 identifiers={(DOMAIN, sub.subentry_id)},
                 name=sub.name,
-                manufacturer="Abo-Finanzcheck",
+                manufacturer="SubBudget",
                 model=f"{'Einnahme' if sub.is_income else 'Ausgabe'} ({sub.currency})",
                 entry_type=DeviceEntryType.SERVICE,
                 via_device=(DOMAIN, entry_id),
@@ -58,7 +58,7 @@ class AboEntity(Entity):
             self._attr_device_info = DeviceInfo(
                 identifiers={(DOMAIN, f"{entry_id}_{account}")},
                 name=name,
-                manufacturer="Abo-Finanzcheck",
+                manufacturer="SubBudget",
                 model="Budget",
                 entry_type=DeviceEntryType.SERVICE,
                 via_device=(DOMAIN, entry_id),
@@ -66,8 +66,8 @@ class AboEntity(Entity):
         else:
             self._attr_device_info = DeviceInfo(
                 identifiers={(DOMAIN, entry_id)},
-                name="Abo-Finanzcheck",
-                manufacturer="Abo-Finanzcheck",
+                name="SubBudget",
+                manufacturer="SubBudget",
                 model="Übersicht",
                 entry_type=DeviceEntryType.SERVICE,
             )

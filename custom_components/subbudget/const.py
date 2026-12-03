@@ -1,10 +1,10 @@
-"""Constants for the Abo-Finanzcheck integration."""
+"""Constants for the SubBudget integration."""
 
 from __future__ import annotations
 
 from typing import Final
 
-DOMAIN: Final = "abo_finanzcheck"
+DOMAIN: Final = "subbudget"
 SUBENTRY_TYPE: Final = "subscription"
 
 CURRENCY_CHF: Final = "CHF"

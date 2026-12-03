@@ -14,22 +14,22 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import AboConfigEntry
+from . import SubBudgetConfigEntry
 from .const import CURRENCY_CHF, CURRENCY_THB, DUE_SOON_DAYS
-from .entity import AboEntity
-from .manager import AboManager
+from .entity import SubBudgetEntity
+from .manager import SubBudgetManager
 from .sensor import month_bounds
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AboConfigEntry,
+    entry: SubBudgetConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     async_add_entities([OpenPaymentsTodo(entry.runtime_data)])
 
 
-class OpenPaymentsTodo(AboEntity, TodoListEntity):
+class OpenPaymentsTodo(SubBudgetEntity, TodoListEntity):
     """Expenses due until month end (or within 7 days), incl. overdue.
 
     Each entry appears once with its next due date; completing it advances
@@ -39,7 +39,7 @@ class OpenPaymentsTodo(AboEntity, TodoListEntity):
     _attr_icon = "mdi:checkbox-marked-circle-outline"
     _attr_supported_features = TodoListEntityFeature.UPDATE_TODO_ITEM
 
-    def __init__(self, manager: AboManager) -> None:
+    def __init__(self, manager: SubBudgetManager) -> None:
         super().__init__(manager, "open_payments")
 
     def _horizon(self):

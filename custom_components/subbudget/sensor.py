@@ -11,16 +11,16 @@ from homeassistant.const import PERCENTAGE, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import AboConfigEntry
+from . import SubBudgetConfigEntry
 from .const import CURRENCIES, CURRENCY_CHF, CURRENCY_THB, DUE_SOON_DAYS
-from .entity import ACCOUNT_TOTAL, AboEntity
-from .manager import AboManager
+from .entity import ACCOUNT_TOTAL, SubBudgetEntity
+from .manager import SubBudgetManager
 from .models import Subscription
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AboConfigEntry,
+    entry: SubBudgetConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     manager = entry.runtime_data
@@ -49,11 +49,11 @@ async def async_setup_entry(
 
 
 # --------------------------------------------------------------- per subscription
-class NextPaymentSensor(AboEntity, SensorEntity):
+class NextPaymentSensor(SubBudgetEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.DATE
     _attr_icon = "mdi:calendar-clock"
 
-    def __init__(self, manager: AboManager, sub: Subscription) -> None:
+    def __init__(self, manager: SubBudgetManager, sub: Subscription) -> None:
         super().__init__(manager, "next_payment", sub)
 
     @property
@@ -65,12 +65,12 @@ class NextPaymentSensor(AboEntity, SensorEntity):
         return self.manager.payment_info(self.sub)
 
 
-class DaysUntilSensor(AboEntity, SensorEntity):
+class DaysUntilSensor(SubBudgetEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = UnitOfTime.DAYS
     _attr_icon = "mdi:timer-sand"
 
-    def __init__(self, manager: AboManager, sub: Subscription) -> None:
+    def __init__(self, manager: SubBudgetManager, sub: Subscription) -> None:
         super().__init__(manager, "days_until", sub)
 
     @property
@@ -78,11 +78,11 @@ class DaysUntilSensor(AboEntity, SensorEntity):
         return self.manager.days_until(self.sub.subentry_id)
 
 
-class AmountSensor(AboEntity, SensorEntity):
+class AmountSensor(SubBudgetEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_suggested_display_precision = 2
 
-    def __init__(self, manager: AboManager, sub: Subscription) -> None:
+    def __init__(self, manager: SubBudgetManager, sub: Subscription) -> None:
         super().__init__(manager, "amount", sub)
         self._attr_native_unit_of_measurement = sub.currency
 
@@ -102,12 +102,12 @@ class AmountSensor(AboEntity, SensorEntity):
 
 
 # --------------------------------------------------------------------- hub
-class ExchangeRateSensor(AboEntity, SensorEntity):
+class ExchangeRateSensor(SubBudgetEntity, SensorEntity):
     _attr_native_unit_of_measurement = "THB/CHF"
     _attr_suggested_display_precision = 4
     _attr_icon = "mdi:swap-horizontal"
 
-    def __init__(self, manager: AboManager) -> None:
+    def __init__(self, manager: SubBudgetManager) -> None:
         super().__init__(manager, "exchange_rate")
 
     @property
@@ -124,11 +124,11 @@ class ExchangeRateSensor(AboEntity, SensorEntity):
         }
 
 
-class UpcomingPaymentSensor(AboEntity, SensorEntity):
+class UpcomingPaymentSensor(SubBudgetEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.DATE
     _attr_icon = "mdi:calendar-alert"
 
-    def __init__(self, manager: AboManager) -> None:
+    def __init__(self, manager: SubBudgetManager) -> None:
         super().__init__(manager, "upcoming_payment")
 
     @property
@@ -142,10 +142,10 @@ class UpcomingPaymentSensor(AboEntity, SensorEntity):
         return self.manager.payment_info(upcoming[0]) if upcoming else {}
 
 
-class DueSoonSensor(AboEntity, SensorEntity):
+class DueSoonSensor(SubBudgetEntity, SensorEntity):
     _attr_icon = "mdi:bell-ring"
 
-    def __init__(self, manager: AboManager) -> None:
+    def __init__(self, manager: SubBudgetManager) -> None:
         super().__init__(manager, "due_soon")
 
     @property
@@ -193,7 +193,7 @@ def _diff(a: float | None, b: float | None) -> float | None:
 
 
 # metric -> fn(manager, target currency, account filter or None)
-Calc = Callable[[AboManager, str, str | None], float | None]
+Calc = Callable[[SubBudgetManager, str, str | None], float | None]
 
 
 def _avg(income: bool) -> Calc:
@@ -208,7 +208,7 @@ def _balance(inc: Calc, exp: Calc) -> Calc:
     return lambda m, cur, acc: _diff(inc(m, cur, acc), exp(m, cur, acc))
 
 
-def _budget_left(m: AboManager, cur: str, acc: str | None) -> float | None:
+def _budget_left(m: SubBudgetManager, cur: str, acc: str | None) -> float | None:
     budget = m.budget(acc) if acc else None
     if budget is None:
         return None
@@ -239,13 +239,13 @@ METRICS: dict[str, tuple[Calc, str]] = {
 EXTRA: dict[str, tuple[Calc, str]] = {"budget_remaining": (_budget_left, "mdi:wallet")}
 
 
-class MoneySensor(AboEntity, SensorEntity):
+class MoneySensor(SubBudgetEntity, SensorEntity):
     """Money figure for one account (own currency) or the converted total."""
 
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_suggested_display_precision = 2
 
-    def __init__(self, manager: AboManager, account: str, key: str) -> None:
+    def __init__(self, manager: SubBudgetManager, account: str, key: str) -> None:
         super().__init__(manager, key, account=account)
         self._calc, self._attr_icon = {**METRICS, **EXTRA}[key]
         self._filter = None if account == ACCOUNT_TOTAL else account
@@ -266,14 +266,14 @@ class MoneySensor(AboEntity, SensorEntity):
         }
 
 
-class SavingsRateSensor(AboEntity, SensorEntity):
+class SavingsRateSensor(SubBudgetEntity, SensorEntity):
     """Share of average monthly income left after expenses."""
 
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_suggested_display_precision = 1
     _attr_icon = "mdi:piggy-bank"
 
-    def __init__(self, manager: AboManager, account: str) -> None:
+    def __init__(self, manager: SubBudgetManager, account: str) -> None:
         super().__init__(manager, "savings_rate", account=account)
         self._filter = None if account == ACCOUNT_TOTAL else account
         self._currency = manager.base_currency if account == ACCOUNT_TOTAL else account
@@ -287,14 +287,14 @@ class SavingsRateSensor(AboEntity, SensorEntity):
         return round((income - expenses) / income * 100, 1)
 
 
-class BudgetUsedSensor(AboEntity, SensorEntity):
+class BudgetUsedSensor(SubBudgetEntity, SensorEntity):
     """How much of the account's monthly budget this month's expenses use."""
 
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_suggested_display_precision = 0
     _attr_icon = "mdi:chart-donut"
 
-    def __init__(self, manager: AboManager, account: str) -> None:
+    def __init__(self, manager: SubBudgetManager, account: str) -> None:
         super().__init__(manager, "budget_used", account=account)
 
     @property
