@@ -433,11 +433,15 @@ class BankBalanceSensor(SubBudgetEntity, SensorEntity):
     def __init__(self, manager: SubBudgetManager, bank: Bank) -> None:
         super().__init__(manager, "bank_balance", obj=bank)
         self._bank = bank
-        self._attr_native_unit_of_measurement = manager.base_currency
+        # A bank whose accounts all use one currency is shown in that
+        # currency (e.g. a Thai bank in THB); mixed banks use the main one.
+        currencies = {a.currency for a in manager.accounts.values() if a.bank_id == bank.id}
+        self._currency = currencies.pop() if len(currencies) == 1 else manager.base_currency
+        self._attr_native_unit_of_measurement = self._currency
 
     @property
     def native_value(self) -> float | None:
-        return self.manager.net_worth(self.manager.base_currency, self._bank.id)
+        return self.manager.net_worth(self._currency, self._bank.id)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -447,6 +451,8 @@ class BankBalanceSensor(SubBudgetEntity, SensorEntity):
             "bank_id": self._bank.id,
             "chf": by_cur[CURRENCY_CHF],
             "thb": by_cur[CURRENCY_THB],
+            "total_chf": m.net_worth(CURRENCY_CHF, self._bank.id),
+            "total_thb": m.net_worth(CURRENCY_THB, self._bank.id),
             "accounts": [
                 {"name": a.name, "currency": a.currency, "balance": m.balance(a.id)}
                 for a in m.accounts.values()

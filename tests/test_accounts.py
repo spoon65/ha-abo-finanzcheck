@@ -137,8 +137,11 @@ async def test_accounts_bookings(hass: HomeAssistant, aioclient_mock: AiohttpCli
     )
     assert [t["category"] for t in resp["transactions"]] == ["housing", "adjustment"]
 
-    # bank total (base CHF)
-    assert hass.states.get("sensor.kbank_total_balance").attributes["thb"] == 7500.0
+    # bank total: a THB-only bank is shown in THB
+    kbank = hass.states.get("sensor.kbank_total_balance")
+    assert kbank.attributes["thb"] == 7500.0
+    assert kbank.attributes["unit_of_measurement"] == "THB"
+    assert float(kbank.state) == kbank.attributes["total_thb"] == 7500.0
 
     # survives a restart
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -315,7 +318,7 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
         for card in view["cards"]:
             for c in [card, *card.get("cards", [])]:
                 if c["type"] == "markdown":
-                    Template(c["content"], hass).async_render()
+                    Template(c["content"], hass).async_render(strict=True)
 
 
 async def test_source_by_entity_id(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):

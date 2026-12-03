@@ -66,8 +66,8 @@ def _tx_table(entity_id: str, empty: str = "Keine Buchungen.") -> str:
     return (
         f"{{% set txs = state_attr('{entity_id}', 'transactions') or [] %}}\n"
         f"{{% if txs %}}| Datum | Text | Konto | Betrag |\n|:--|:--|:--|--:|\n"
-        "{% for t in txs %}| {{ t.date[8:10] }}.{{ t.date[5:7] }}. | {{ t.description or t.category }}"
-        "{% if t.original %} ({{ t.original }}){% endif %} | {{ t.card or t.account }} | "
+        "{% for t in txs %}| {{ t.date[8:10] }}.{{ t.date[5:7] }}. | {{ t.get('description') or t.category }}"
+        "{% if t.get('original') %} ({{ t.original }}){% endif %} | {{ t.get('card') or t.get('account') }} | "
         "{{ '%+.2f' % t.signed_amount }} {{ t.currency }} |\n{% endfor %}"
         f"{{% else %}}{empty}{{% endif %}}"
     )
@@ -117,7 +117,7 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
         "{% for s in rows[:12] %}| {{ s.state[8:10] }}.{{ s.state[5:7] }}. "
         "{% if s.attributes.days_until < 0 %}⚠️{% elif s.attributes.days_until <= 3 %}⏰{% endif %} | "
         "{{ s.attributes.name }} | {{ '%.2f' % s.attributes.amount }} {{ s.attributes.currency }} | "
-        "{{ s.attributes.paid_from or '–' }} |\n{% endfor %}"
+        "{{ s.attributes.get('paid_from') or '–' }} |\n{% endfor %}"
         "{% else %}Keine anstehenden Zahlungen.{% endif %}"
     )
 
@@ -216,7 +216,20 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
     for bank in m.banks.values():
         cards: list[Any] = []
         accounts = [a for a in m.accounts.values() if a.bank_id == bank.id]
-        summary = [ids.get("sensor", bank.id, "bank_balance")]
+        bank_total = ids.get("sensor", bank.id, "bank_balance")
+        currencies = sorted({a.currency for a in accounts}) or list(CURRENCIES)
+        summary: list[Any] = [
+            {
+                "type": "attribute",
+                "entity": bank_total,
+                "attribute": f"total_{cur.lower()}",
+                "name": "Gesamt" if len(currencies) == 1 else f"Gesamt (umgerechnet, {cur})",
+                "suffix": cur,
+                "icon": "mdi:bank-outline",
+            }
+            for cur in currencies
+            if bank_total
+        ]
         for a in accounts:
             summary.append({"entity": acc_balance(a.id), "name": f"{a.name} ({a.currency})"})
             for card in (c for c in m.cards.values() if c.account_id == a.id):
@@ -245,9 +258,9 @@ def _budget_markdown(ids: _Ids) -> str:
             continue
         parts.append(
             f"{{% set b = states['{eid}'].attributes if states['{eid}'] else {{}} %}}"
-            f"**{cur}**: {{{{ '%.2f' % (b.spent or 0) }}}} von "
-            "{{ ('%.2f' % b.budget) if b.budget else '–' }} gebucht, Prognose {{ '%.2f' % (b.forecast or 0) }}\n\n"
-            "{% if b.categories %}| Kategorie | Budget | Aktuell | Rest | % |\n|:--|--:|--:|--:|--:|\n"
+            f"**{cur}**: {{{{ '%.2f' % (b.get('spent') or 0) }}}} von "
+            "{{ ('%.2f' % b.budget) if b.get('budget') else '–' }} gebucht, Prognose {{ '%.2f' % (b.get('forecast') or 0) }}\n\n"
+            "{% if b.get('categories') %}| Kategorie | Budget | Aktuell | Rest | % |\n|:--|--:|--:|--:|--:|\n"
             "{% for k, v in b.categories.items() %}| {{ k }} | {{ '%.0f' % v.budget }} | {{ '%.2f' % v.spent }} | "
             "{{ '%.2f' % v.remaining }} | {{ '%.0f' % v.percent }}% {% if v.percent >= 100 %}🔴{% elif v.percent >= 80 %}🟡{% else %}🟢{% endif %} |\n"
             "{% endfor %}{% endif %}\n"
