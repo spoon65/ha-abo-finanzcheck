@@ -479,16 +479,16 @@
   },
   "exceptions": {
     "unknown_source": {
-      "message": "No account or card named '{value}'."
+      "message": "No account or card named “{value}”."
     },
     "ambiguous_source": {
-      "message": "'{value}' matches several accounts, use 'Bank / Account' or the id."
+      "message": "“{value}” matches several accounts. Use “Bank / Account”, the balance sensor or the id."
     },
     "unknown_subscription": {
-      "message": "No entry named '{value}'."
+      "message": "No entry named “{value}”."
     },
     "unknown_transaction": {
-      "message": "No booking with id '{value}'."
+      "message": "No booking with id “{value}”."
     },
     "no_rate": {
       "message": "No exchange rate available for the conversion."
@@ -510,7 +510,7 @@
       "fields": {
         "source": {
           "name": "Account or card",
-          "description": "Name, 'Bank / Account' or id."
+          "description": "Pick the account's balance sensor or the card's sensor, or type a name like “UBS / Privatkonto”."
         },
         "amount": {
           "name": "Amount",
@@ -550,10 +550,12 @@
       "description": "Moves money between two accounts, e.g. CHF to THB.",
       "fields": {
         "from_account": {
-          "name": "From account"
+          "name": "From account",
+          "description": "Pick the account's balance sensor, or type a name like “UBS / Privatkonto”."
         },
         "to_account": {
-          "name": "To account"
+          "name": "To account",
+          "description": "Pick the account's balance sensor, or type a name like “UBS / Privatkonto”."
         },
         "amount": {
           "name": "Amount sent",
@@ -576,7 +578,8 @@
       "description": "Books a correction so the account shows the given balance.",
       "fields": {
         "account": {
-          "name": "Account"
+          "name": "Account",
+          "description": "Pick the account's balance sensor, or type a name like “UBS / Privatkonto”."
         },
         "balance": {
           "name": "New balance"
@@ -597,7 +600,8 @@
           "name": "Amount"
         },
         "source": {
-          "name": "Account or card"
+          "name": "Account or card",
+          "description": "Pick the account's balance sensor or the card's sensor, or type a name like “UBS / Privatkonto”."
         },
         "currency": {
           "name": "Currency",
@@ -650,7 +654,8 @@
           "name": "To"
         },
         "source": {
-          "name": "Account or card"
+          "name": "Account or card",
+          "description": "Pick the account's balance sensor or the card's sensor, or type a name like “UBS / Privatkonto”."
         },
         "bank": {
           "name": "Bank"

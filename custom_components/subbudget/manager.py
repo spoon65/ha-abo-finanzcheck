@@ -11,6 +11,7 @@ import aiohttp
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
@@ -260,6 +261,14 @@ class SubBudgetManager:
         pool: dict[str, Account | Card] = {**self.accounts, **(self.cards if cards else {})}
         if value in pool:
             return value
+        if value.startswith("sensor.") and (
+            reg_entry := er.async_get(self.hass).async_get(value)
+        ):
+            # Balance sensor of an account or spending sensor of a card
+            prefix = f"{self.entry.entry_id}_"
+            for sid in pool:
+                if reg_entry.unique_id.startswith(f"{prefix}{sid}_"):
+                    return sid
         key = value.strip().casefold()
         for sid, obj in pool.items():
             names = {obj.name.casefold()}

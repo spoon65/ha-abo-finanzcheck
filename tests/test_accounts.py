@@ -315,3 +315,29 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
             for c in [card, *card.get("cards", [])]:
                 if c["type"] == "markdown":
                     Template(c["content"], hass).async_render()
+
+
+async def test_source_by_entity_id(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        DOMAIN, "set_balance", {"account": "sensor.ubs_privatkonto_balance", "balance": 1234.5}, blocking=True
+    )
+    await hass.services.async_call(
+        DOMAIN, "add_transaction", {"source": "sensor.visa_spent_this_month", "amount": 4.5}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.ubs_privatkonto_balance") == 1230.0
+    assert val(hass, "sensor.visa_spent_this_month") == 4.5
+    # a card sensor is not an account for set_balance
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "set_balance", {"account": "sensor.visa_spent_this_month", "balance": 1}, blocking=True
+        )
+    assert err.value.translation_key == "unknown_source"
+    assert err.value.translation_placeholders == {"value": "sensor.visa_spent_this_month"}
+    # message is rendered with the placeholder filled in
+    assert "sensor.visa_spent_this_month" in str(err.value), str(err.value)

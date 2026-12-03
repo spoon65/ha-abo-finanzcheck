@@ -479,16 +479,16 @@
   },
   "exceptions": {
     "unknown_source": {
-      "message": "Kein Konto und keine Karte namens '{value}'."
+      "message": "Kein Konto und keine Karte namens „{value}“."
     },
     "ambiguous_source": {
-      "message": "'{value}' passt auf mehrere Konten, nutze 'Bank / Konto' oder die ID."
+      "message": "„{value}“ passt auf mehrere Konten. Nutze „Bank / Konto“, den Kontostand-Sensor oder die ID."
     },
     "unknown_subscription": {
-      "message": "Kein Eintrag namens '{value}'."
+      "message": "Kein Eintrag namens „{value}“."
     },
     "unknown_transaction": {
-      "message": "Keine Buchung mit ID '{value}'."
+      "message": "Keine Buchung mit ID „{value}“."
     },
     "no_rate": {
       "message": "Kein Wechselkurs für die Umrechnung verfügbar."
@@ -510,7 +510,7 @@
       "fields": {
         "source": {
           "name": "Konto oder Karte",
-          "description": "Name, 'Bank / Konto' oder ID."
+          "description": "Kontostand-Sensor des Kontos bzw. Sensor der Karte wählen, oder Name wie „UBS / Privatkonto“."
         },
         "amount": {
           "name": "Betrag",
@@ -550,10 +550,12 @@
       "description": "Verschiebt Geld zwischen zwei Konten, z. B. CHF nach THB.",
       "fields": {
         "from_account": {
-          "name": "Von Konto"
+          "name": "Von Konto",
+          "description": "Kontostand-Sensor des Kontos wählen, oder Name wie „UBS / Privatkonto“."
         },
         "to_account": {
-          "name": "Auf Konto"
+          "name": "Auf Konto",
+          "description": "Kontostand-Sensor des Kontos wählen, oder Name wie „UBS / Privatkonto“."
         },
         "amount": {
           "name": "Gesendeter Betrag",
@@ -576,7 +578,8 @@
       "description": "Bucht eine Korrektur, damit das Konto den angegebenen Stand zeigt.",
       "fields": {
         "account": {
-          "name": "Konto"
+          "name": "Konto",
+          "description": "Kontostand-Sensor des Kontos wählen, oder Name wie „UBS / Privatkonto“."
         },
         "balance": {
           "name": "Neuer Kontostand"
@@ -597,7 +600,8 @@
           "name": "Betrag"
         },
         "source": {
-          "name": "Konto oder Karte"
+          "name": "Konto oder Karte",
+          "description": "Kontostand-Sensor des Kontos bzw. Sensor der Karte wählen, oder Name wie „UBS / Privatkonto“."
         },
         "currency": {
           "name": "Währung",
@@ -650,7 +654,8 @@
           "name": "Bis"
         },
         "source": {
-          "name": "Konto oder Karte"
+          "name": "Konto oder Karte",
+          "description": "Kontostand-Sensor des Kontos bzw. Sensor der Karte wählen, oder Name wie „UBS / Privatkonto“."
         },
         "bank": {
           "name": "Bank"

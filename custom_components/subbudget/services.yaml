@@ -4,7 +4,11 @@ add_transaction:
       required: true
       example: "UBS / Privatkonto"
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     amount:
       required: true
       example: 42.5
@@ -46,11 +50,19 @@ add_transfer:
     from_account:
       required: true
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     to_account:
       required: true
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     amount:
       required: true
       selector:
@@ -75,7 +87,11 @@ set_balance:
     account:
       required: true
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     balance:
       required: true
       selector:
@@ -101,7 +117,11 @@ add_subscription:
           mode: box
     source:
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     currency:
       default: CHF
       selector:
@@ -164,7 +184,11 @@ get_transactions:
         date:
     source:
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     bank:
       selector:
         text:
