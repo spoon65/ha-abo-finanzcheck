@@ -78,7 +78,7 @@ def _flex_tx(entity_id: str, title: str | None = None) -> dict[str, Any]:
         "display_footer": True,
         "columns": [
             {"name": "Datum", "id": "date", "data": "transactions.date", "sort_unmodified": True,
-             "modify": "x.substr(8,2) + '.' + x.substr(5,2) + '.'", "footer_type": "text", "footer_text": "Total"},
+             "modify": "x.substr(8,2) + '.' + x.substr(5,2) + '.' + x.substr(0,4)", "footer_type": "text", "footer_text": "Total"},
             {"name": "Text", "data": "transactions.text"},
             {"name": "Konto / Karte", "data": "transactions.via"},
             {"name": "Betrag", "data": "transactions.signed_amount", "align": "right", "sort_unmodified": True,
@@ -221,10 +221,14 @@ def _tx_table(entity_id: str, empty: str = "Keine Buchungen.") -> str:
     """Markdown table of the ``transactions`` attribute of a sensor."""
     return (
         f"{{% set txs = state_attr('{entity_id}', 'transactions') or [] %}}\n"
-        f"{{% if txs %}}| Datum | Text | Konto | Betrag |\n|:--|:--|:--|--:|\n"
-        "{% for t in txs %}| {{ t.date[8:10] }}.{{ t.date[5:7] }}. | {{ t.get('description') or t.category }}"
-        "{% if t.get('original') %} ({{ t.original }}){% endif %} | {{ t.get('card') or t.get('account') }} | "
-        "{{ '%+.2f' % t.signed_amount }} {{ t.currency }} |\n{% endfor %}"
+        f"{{% if txs %}}| Datum | Text | Konto / Karte | Betrag | |\n|:--|:--|:--|--:|:--|\n"
+        "{% for t in txs | sort(attribute='date', reverse=true) %}| {{ t.date[8:10] }}.{{ t.date[5:7] }}.{{ t.date[:4] }} | "
+        "{{ t.get('text') or t.get('description') or t.category }} | {{ t.get('via') or t.get('card') or t.get('account') or '–' }} | "
+        "{{ '{:,.2f}'.format(t.signed_amount) | replace(',', \"'\") }} | {{ t.currency }} |\n{% endfor %}"
+        "| **Total** | | | | |\n"
+        "{% for cur in txs | map(attribute='currency') | unique | sort %}"
+        "| | | | **{{ '{:,.2f}'.format(txs | selectattr('currency', 'eq', cur) | sum(attribute='signed_amount')) | replace(',', \"'\") }}** | **{{ cur }}** |\n"
+        "{% endfor %}"
         f"{{% else %}}{empty}{{% endif %}}"
     )
 
@@ -274,7 +278,7 @@ def build_dashboard(
         "{% set ns.rows = ns.rows + [s] %}{% endif %}{% endfor %}"
         "{% set rows = ns.rows | sort(attribute='state') %}"
         "{% if rows %}| Fällig | Was | Betrag | Von |\n|:--|:--|--:|:--|\n"
-        "{% for s in rows[:12] %}| {{ s.state[8:10] }}.{{ s.state[5:7] }}. "
+        "{% for s in rows[:12] %}| {{ s.state[8:10] }}.{{ s.state[5:7] }}.{{ s.state[:4] }} "
         "{% if s.attributes.days_until < 0 %}⚠️{% elif s.attributes.days_until <= 3 %}⏰{% endif %} | "
         "{{ s.attributes.name }} | {{ '%.2f' % s.attributes.amount }} {{ s.attributes.currency }} | "
         "{{ s.attributes.get('paid_from') or '–' }} |\n{% endfor %}"
@@ -390,7 +394,8 @@ def build_dashboard(
                     [
                         {"type": "heading", "heading": "📒 Buchungen"},
                         _entities(None, [_row(ids.hub("select", "booking_month"), "Monat")]),
-                        _flex_tx(tx_sensor) if enhanced else {"type": "markdown", "content": _tx_table(tx_sensor)},
+                        # Plain markdown here: flex-table-card showed "Configuration error" in this tab.
+                        {"type": "markdown", "content": _tx_table(tx_sensor)},
                     ],
                     column_span=3,
                 )

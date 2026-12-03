@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from difflib import SequenceMatcher
 import csv
 import io
 import json
@@ -392,7 +393,7 @@ class SubBudgetManager:
         if t.original_currency:
             info["original"] = f"{t.original_amount:,.2f} {t.original_currency}"
         # Ready-to-show columns for table cards.
-        text = t.description or t.category
+        text = t.description or CATEGORY_LABELS_DE.get(t.category, t.category)
         info["text"] = f"{text} ({info['original']})" if "original" in info else text
         info["via"] = info["card"] or info["account"] or "–"
         if t.subscription_id:
@@ -915,7 +916,7 @@ class SubBudgetManager:
 
     def note_saved(self, text: str) -> None:
         self.hass.data[f"{DOMAIN}_last_saved"] = {
-            "text": text, "time": dt_util.now().strftime("%d.%m. %H:%M"),
+            "text": text, "time": dt_util.now().strftime("%d.%m.%Y %H:%M"),
         }
         self.signal()
 
@@ -1192,6 +1193,7 @@ class SubBudgetManager:
         source = self.draft_source()
         self.draft["source"] = source
         self._require_draft("description", "amount")
+        self._check_duplicate(self.draft["description"].strip(), float(self.draft["amount"]))
         data: dict[str, Any] = {
             "entry_type": self.draft.get("entry_type", TYPE_EXPENSE),
             "amount": float(self.draft["amount"]),
@@ -1206,6 +1208,19 @@ class SubBudgetManager:
         if source:
             data["payment_source"] = source
         return self.draft["description"].strip(), data
+
+    def _check_duplicate(self, name: str, amount: float) -> None:
+        """Refuse a subscription that already exists (same name, or nearly same name and amount)."""
+        key = name.casefold()
+        for sub in self.subscriptions.values():
+            other = sub.name.casefold()
+            similar = SequenceMatcher(None, key, other).ratio() >= 0.8 and abs(sub.amount - amount) < 0.005
+            if other == key or similar:
+                raise ServiceValidationError(
+                    f"Abo „{sub.name}“ gibt es schon ({fmt_money(sub.amount)} {sub.currency}, "
+                    f"nächste Fälligkeit {self.next_due(sub.subentry_id):%d.%m.%Y}). "
+                    "Nicht nochmal gespeichert."
+                )
 
     async def async_submit_budget(self) -> None:
         currency = self.draft.get("budget_currency", CURRENCY_CHF)

@@ -291,6 +291,15 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     # feedback after saving, survives the reload
     saved = hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]
     assert saved["text"].startswith("Abo: Gym, 30.00 CHF monatlich, erste Fälligkeit 03.12.2026"), saved
+    assert saved["time"] == "03.12.2026 08:00"
+    # same (or nearly same name with same amount) again -> refused
+    for name in ("gym", "Gyms"):
+        await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 30}, blocking=True)
+        await hass.services.async_call("text", "set_value", {"entity_id": "text.subbudget_booking_description_name", "value": name}, blocking=True)
+        with pytest.raises(ServiceValidationError, match="gibt es schon"):
+            await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_as_subscription"}, blocking=True)
+    await hass.services.async_call("text", "set_value", {"entity_id": "text.subbudget_booking_description_name", "value": ""}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 0}, blocking=True)
 
     # budget form
     await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_budget_category", "option": "food"}, blocking=True)
