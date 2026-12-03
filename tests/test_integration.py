@@ -107,13 +107,23 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     assert hass.states.get("sensor.subbudget_due_within_7_days").state == "2"
 
     # budget from the dashboard
-    assert val("chf_budget_remaining") is None
+    # nothing typed in: the budget is the plan (Swisscom 60 per month)
+    assert hass.states.get("number.chf_monthly_budget").state == "60.0"
+    assert hass.states.get("number.chf_monthly_budget").attributes["automatic"] is True
+    assert val("chf_budget_remaining") == 60.0
     await hass.services.async_call("number", "set_value", {"entity_id": "number.chf_monthly_budget", "value": 1000}, blocking=True)
     await hass.async_block_till_done()
     # actual = booked (nothing yet), forecast includes Swisscom still due
     assert val("chf_budget_remaining") == 1000.0
     assert val("chf_budget_used") == 6.0  # Swisscom 60 still due this month
     assert hass.states.get("sensor.chf_budget_used").attributes["forecast"] == 60.0
+    assert hass.states.get("number.chf_monthly_budget").attributes["automatic"] is False
+    # 0 switches back to the plan
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.chf_monthly_budget", "value": 0}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("number.chf_monthly_budget").state == "60.0"
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.chf_monthly_budget", "value": 1000}, blocking=True)
+    await hass.async_block_till_done()
 
     # open payments to-do list
     # only the manual one is a to-do; the direct debit (Swisscom) is booked by itself

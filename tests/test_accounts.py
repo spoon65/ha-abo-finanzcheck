@@ -486,7 +486,10 @@ async def test_month_overview_and_export(
     assert cats["food"]["label"] == "Lebensmittel & Haushalt" and cats["food"]["percent"] == 60.0
     assert cats["mobility"]["budget"] is None
     chf = hass.states.get("sensor.chf_budget_used").attributes["month_overview"]
-    assert chf["budget"] is None and chf["free"] is None and chf["fixed_planned"] == 20
+    # no CHF budget typed in: it follows the plan (recurring CHF expenses per month)
+    assert chf["budget"] == float(hass.states.get("number.chf_monthly_budget").state) > 0
+    assert hass.states.get("number.chf_monthly_budget").attributes["automatic"] is True
+    assert chf["fixed_planned"] == 20 and chf["free"] == chf["budget"] - 20 - chf["variable"]
     assert chf["fixed_paid"] == 0
     # mark paid without booking (balance already includes it): no transaction
     n_tx = len(hass.states.get("sensor.subbudget_bookings").attributes["transactions"])
@@ -507,7 +510,8 @@ async def test_month_overview_and_export(
     out = Template(card["content"], hass).async_render(strict=True)
     assert "Frei diesen Monat** | **14'500.00**" in out, out
     assert "Lebensmittel & Haushalt" in out and "▓▓▓▓▓▓░░░░ 60%" in out
-    assert "kein Monatsbudget gesetzt" in out  # CHF
+    assert "kein Monatsbudget gesetzt" not in out  # CHF follows the plan
+    assert "Budget verplant (Ø Fixkosten)" in out
 
     # an export left in the public www folder by v2.6.0 is cleaned up
     legacy = tmp_path / "www" / "subbudget"

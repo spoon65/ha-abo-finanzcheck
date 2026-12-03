@@ -429,6 +429,7 @@ def build_dashboard(
     budgets = _entities(
         "🎯 Monatsbudgets",
         [
+            {"type": "section", "label": "Gesamtbudget: automatisch aus den Fixkosten (0 = wieder automatisch)"},
             *(_row(ids.cur("number", c, "monthly_budget"), f"Gesamtbudget {c} pro Monat") for c in CURRENCIES),
             {"type": "section", "label": "Budget pro Kategorie (Betrag 0 = entfernen)"},
             _row(ids.hub("select", "budget_currency"), "Währung"),
@@ -772,7 +773,7 @@ def _month_block(entity_id: str, currency: str) -> str:
         "{% if o.fixed_planned %}{{ bar(o.fixed_percent) }} {{ '%.0f' % o.fixed_percent }}%{% else %}keine diesen Monat{% endif %} |\n"
         "| 🛒 Variabel ausgegeben | {{ f(o.variable) }} | |\n"
         "{% if o.budget %}"
-        "| 🎯 Budget verplant | {{ f(o.fixed_planned + o.variable) }} / {{ f(o.budget) }} | "
+        "| 🎯 Budget verplant{% if o.budget_auto %} (Ø Fixkosten){% endif %} | {{ f(o.fixed_planned + o.variable) }} / {{ f(o.budget) }} | "
         "{{ bar(o.used_percent) }} {{ '%.0f' % o.used_percent }}% "
         "{% if o.used_percent >= 100 %}🔴{% elif o.used_percent >= 85 %}🟡{% else %}🟢{% endif %} |\n"
         "{% if o.free >= 0 %}| **💚 Frei diesen Monat** | **{{ f(o.free) }}** | "

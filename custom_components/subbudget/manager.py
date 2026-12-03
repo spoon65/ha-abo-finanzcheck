@@ -702,8 +702,29 @@ class SubBudgetManager:
         return self.entry.options.get(CONF_BASE_CURRENCY, CURRENCY_CHF)
 
     def budget(self, currency: str, category: str = BUDGET_TOTAL) -> float | None:
+        """Monthly budget. The overall one defaults to the plan (see ``planned_per_month``)."""
         value = self.budgets.get(currency, {}).get(category)
-        return float(value) if value else None
+        if value:
+            return float(value)
+        if category == BUDGET_TOTAL:
+            return self.planned_per_month(currency) or None
+        return None
+
+    def budget_is_auto(self, currency: str) -> bool:
+        """True when the overall budget is taken from the plan (nothing typed in)."""
+        return not self.budgets.get(currency, {}).get(BUDGET_TOTAL)
+
+    def planned_per_month(self, currency: str) -> float:
+        """All recurring expenses of a currency per month (yearly ones spread over 12)."""
+        return float(
+            round(
+                sum(
+                    s.monthly_amount
+                    for s in self.subscriptions.values()
+                    if not s.is_income and s.currency == currency
+                )
+            )
+        )
 
     def category_budgets(self, currency: str) -> dict[str, float]:
         return {
@@ -1160,6 +1181,7 @@ class SubBudgetManager:
             "currency": currency,
             "month": start.strftime("%Y-%m"),
             "budget": budget,
+            "budget_auto": self.budget_is_auto(currency),
             "fixed_planned": round(fixed_planned, 2),
             "fixed_paid": round(fixed_paid, 2),
             "fixed_open": round(fixed_planned - fixed_paid, 2),
