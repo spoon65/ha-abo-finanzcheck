@@ -445,11 +445,14 @@ def build_dashboard(
             "type": "sections",
             "max_columns": 3,
             "sections": [
-                # Row 1: everything at a glance (wide) + editing (narrow)
+                # Row 1: totals + next payments (wide), editing (narrow)
                 {
                     "type": "grid",
                     "column_span": 2,
-                    "cards": [{"type": "markdown", "title": "📆 Fixkosten im Überblick", "content": _fixed_overview(fixed)}],
+                    "cards": [
+                        {"type": "markdown", "title": "📆 Fixkosten im Überblick", "content": _fixed_overview(fixed)},
+                        {"type": "markdown", "title": "📅 Als Nächstes fällig", "content": _fixed_next(fixed)},
+                    ],
                 },
                 _section([
                     _edit_card(ids, "✏️ Posten bearbeiten"),
@@ -460,10 +463,7 @@ def build_dashboard(
                     {
                         "type": "grid",
                         "column_span": 3,
-                        "cards": [
-                            _cur_heading(cur),
-                            {"type": "markdown", "content": _fixed_list(fixed, cur)},
-                        ],
+                        "cards": [{"type": "markdown", "content": _fixed_list(fixed, cur)}],
                     }
                     for cur in CURRENCIES
                 ),
@@ -535,8 +535,14 @@ def build_dashboard(
             }
         )
 
-    views = [overview, planning, fixed_view, *bank_views]
-    return {"title": "SubBudget", "views": [v for v in views if v]}
+    views = [v for v in (overview, planning, fixed_view, *bank_views) if v]
+    # Cards in a wider section would otherwise take only one column of it.
+    for view in views:
+        for sec in view.get("sections", []):
+            if sec.get("column_span", 1) > 1:
+                for card in sec["cards"]:
+                    card.setdefault("grid_options", {"columns": "full"})
+    return {"title": "SubBudget", "views": views}
 
 
 _FMT = "{{% macro f(x) %}}{{{{ '{{:,.2f}}'.format(x or 0) | replace(',', \"'\") }}}}{{% endmacro %}}"
@@ -579,45 +585,67 @@ def _fixed_table(entity_id: str, group: str, currency: str) -> str:
 
 
 def _fixed_overview(entity_id: str) -> str:
-    """Totals of both currencies side by side, plus everything converted and the payees."""
+    """Totals of both currencies side by side (full-width HTML table), plus the payees."""
+    td = '<td align="right">'
     return (
         _FMT.format()
         + f"{{% set t = state_attr('{entity_id}', 'totals') or {{}} %}}"
         f"{{% set c = state_attr('{entity_id}', 'converted') or {{}} %}}"
         f"{{% set py = state_attr('{entity_id}', 'payees') or {{}} %}}"
-        "{% set a, b = t.get('CHF') or {}, t.get('THB') or {} %}"
-        "{% if a or b %}| | @CH CHF | @TH THB | Gesamt in CHF |\n|:--|--:|--:|--:|\n"
-        "| 🔁 Monatlich fix | {{ f(a.monthly) }} | {{ f(b.monthly) }} | |\n"
-        "| 📆 Jahresposten (pro Jahr) | {{ f(a.yearly) }} | {{ f(b.yearly) }} | |\n"
-        "| **Pro Monat** (Jahresposten umgelegt) | **{{ f(a.per_month) }}** | **{{ f(b.per_month) }}** | "
-        "**{{ f((c.get('CHF') or {}).get('per_month')) }}** |\n"
-        "| **Pro Jahr** | **{{ f(a.per_year) }}** | **{{ f(b.per_year) }}** | **{{ f((c.get('CHF') or {}).get('per_year')) }}** |\n"
-        "| ✅ Diesen Monat bezahlt | {{ f(a.paid_month) }} / {{ f(a.planned_month) }} | "
-        "{{ f(b.paid_month) }} / {{ f(b.planned_month) }} | |\n"
-        "{% if py %}\n**Empfänger** (pro Monat, Jahresposten umgelegt): "
+        "{% set a, b, g = t.get('CHF') or {}, t.get('THB') or {}, c.get('CHF') or {} %}"
+        "{% if a or b %}"
+        '<table width="100%"><tr><th align="left"></th><th align="right">@CH CHF</th>'
+        '<th align="right">@TH THB</th><th align="right">Gesamt in CHF</th></tr>'
+        "<tr><td>🔁 Monatlich fix</td>@TD{{ f(a.monthly) }}</td>@TD{{ f(b.monthly) }}</td><td></td></tr>"
+        "<tr><td>📆 Jahresposten (pro Jahr)</td>@TD{{ f(a.yearly) }}</td>@TD{{ f(b.yearly) }}</td><td></td></tr>"
+        "<tr><td><b>Pro Monat</b> (Jahresposten umgelegt)</td>@TD<b>{{ f(a.per_month) }}</b></td>"
+        "@TD<b>{{ f(b.per_month) }}</b></td>@TD<b>{{ f(g.per_month) }}</b></td></tr>"
+        "<tr><td><b>Pro Jahr</b></td>@TD<b>{{ f(a.per_year) }}</b></td>@TD<b>{{ f(b.per_year) }}</b></td>"
+        "@TD<b>{{ f(g.per_year) }}</b></td></tr>"
+        "<tr><td>✅ Diesen Monat bezahlt</td>@TD{{ f(a.paid_month) }} / {{ f(a.planned_month) }}</td>"
+        "@TD{{ f(b.paid_month) }} / {{ f(b.planned_month) }}</td><td></td></tr></table>"
+        "{% if py %}\n\n**Empfänger** (pro Monat, Jahresposten umgelegt): "
         "{% for name, v in py.items() %}{{ name }} {% for cur, val in v.items() if val %}{{ f(val) }} {{ cur }}"
-        "{% if not loop.last %} + {% endif %}{% endfor %}{% if not loop.last %} · {% endif %}{% endfor %}\n{% endif %}"
+        "{% if not loop.last %} + {% endif %}{% endfor %}{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}"
         "{% else %}Noch keine Fixkosten erfasst.{% endif %}"
-        "\n\nÄndern oder löschen: rechts bei **Posten bearbeiten** auswählen."
-    ).replace("@CH", _flag("CHF")).replace("@TH", _flag("THB"))
+    ).replace("@CH", _flag("CHF")).replace("@TH", _flag("THB")).replace("@TD", td)
+
+
+def _fixed_next(entity_id: str, count: int = 6) -> str:
+    """The next due fixed costs of both currencies."""
+    return (
+        _FMT.format()
+        + f"{{% set items = (state_attr('{entity_id}', 'items') or []) | sort(attribute='next_due') | list %}}"
+        "{% if items %}<table width=\"100%\">"
+        f"{{% for i in items[:{count}] %}}{{% set d = i.next_due %}}"
+        "<tr><td>{{ d[8:10] }}.{{ d[5:7] }}.{{ d[:4] }}</td><td>{{ i.name }}</td>"
+        '<td align="right">{{ f(i.amount) }} {{ i.currency }}</td></tr>{% endfor %}</table>'
+        "{% else %}Keine Fixkosten.{% endif %}"
+    )
 
 
 def _fixed_list(entity_id: str, currency: str) -> str:
-    """All fixed costs of one currency in one wide table, next due first."""
+    """All fixed costs of one currency in one full-width HTML table, next due first."""
+    r = '<td align="right">'
     return (
-        _FMT.format()
-        + f"{{% set st = {_STATUS} %}}"
+        f"### {_flag(currency)} {currency}\n\n"
+        + _FMT.format()
+        + f"{{% set iv = {_INTERVALS} %}}{{% set st = {_STATUS} %}}"
         f"{{% set items = (state_attr('{entity_id}', 'items') or []) | selectattr('currency', 'eq', '{currency}')"
         " | sort(attribute='next_due') | list %}"
-        "{% if items %}| Fällig | Posten | Intervall | Betrag | Ø / Monat | An / von | |\n"
-        "|:--|:--|:--|--:|--:|:--|:-:|\n"
+        '{% if items %}<table width="100%"><tr><th align="left">Fällig</th><th align="left">Posten</th>'
+        '<th align="left">Intervall</th><th align="right">Betrag</th><th align="right">Ø / Monat</th>'
+        '<th align="left">An / von</th><th align="center">Status</th></tr>'
         "{% for i in items %}{% set d = i.next_due %}"
-        "| {{ d[8:10] }}.{{ d[5:7] }}.{{ d[:4] }} | {{ '📺 ' if i.abo }}{{ i.name }} | {{ iv.get(i.interval, i.interval) }} | "
-        "{{ f(i.amount) }} | {{ f(i.per_month) }} | "
-        "{{ ('→ ' ~ i.payee) if i.payee else ((i.paid_from or '–').split(' · ') | last) }} | {{ st[i.status] }} |\n"
-        "{% endfor %}| **Total** | | | | **{{ f(items | sum(attribute='per_month')) }}** | | |\n"
+        "<tr><td>{{ d[8:10] }}.{{ d[5:7] }}.{{ d[:4] }}</td><td>{{ '📺 ' if i.abo }}{{ i.name }}</td>"
+        "<td>{{ iv.get(i.interval, i.interval) }}</td>@R{{ f(i.amount) }}</td>@R{{ f(i.per_month) }}</td>"
+        "<td>{{ ('→ ' ~ i.payee) if i.payee else ((i.paid_from or '–').split(' · ') | last) }}</td>"
+        '<td align="center">{{ st[i.status] }}</td></tr>{% endfor %}'
+        "<tr><td><b>Total</b></td><td></td><td></td><td></td>@R<b>{{ f(items | sum(attribute='per_month')) }}</b></td>"
+        "<td></td><td></td></tr></table>"
+        "\n\n✅ bezahlt · ⏳ offen · ⚠️ überfällig · 📅 noch nicht fällig · 📺 Abo"
         "{% else %}Keine Fixkosten in " + currency + ".{% endif %}"
-    ).replace("{% set st", "{% set iv = " + _INTERVALS + " %}{% set st", 1)
+    ).replace("@R", r)
 
 
 def _fixed_summary(entity_id: str, currency: str) -> str:

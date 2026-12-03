@@ -419,12 +419,14 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
         for sec in view["sections"] for c in sec["cards"] if c["type"] == "markdown"
     ]
     overview_md = next(m for m in md if "Gesamt in CHF" in m)
-    chf_list = next(m for m in md if "Netflix" in m)
-    thb_list = next(m for m in md if "Krankenkasse" in m)
+    chf_list = next(m for m in md if "CHF\n" in m and "Status" in m)
+    thb_list = next(m for m in md if "THB\n" in m and "Status" in m)
     print(overview_md, chf_list, thb_list, sep="\n----\n")
     assert "70'000.00" in overview_md and "Fern" in overview_md
     assert "📺 Netflix" in chf_list and "monatlich" in chf_list and "Krankenkasse" not in chf_list
-    assert "→ Fern" in thb_list and "| ✅ |" in thb_list and "**Total**" in thb_list
+    assert "→ Fern" in thb_list and ">✅<" in thb_list and "<b>Total</b>" in thb_list
+    assert any("Als Nächstes" in json.dumps(c, ensure_ascii=False) for sec in view["sections"] for c in sec["cards"])
+    assert all(c["grid_options"] == {"columns": "full"} for sec in view["sections"] if sec.get("column_span", 1) > 1 for c in sec["cards"])
     assert "Posten bearbeiten" in json.dumps(view)
     assert st.attributes["abos"] == {"CHF": {"count": 1, "per_month": 20.0, "planned_month": 20.0, "status": "open"}}
     # rows for table cards; subscriptions folded into one "Abos" line
