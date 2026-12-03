@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
@@ -54,6 +54,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SubBudgetConfigEntry) ->
 
     async_register_parent_devices(manager)
     entry.runtime_data = manager
+    # The reminder field is a select since v2.12.3: drop the old number entity.
+    ent_reg = er.async_get(hass)
+    for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        if ent.domain == "number" and ent.unique_id.endswith("_form_reminder_days"):
+            ent_reg.async_remove(ent.entity_id)
     # Exports of v2.6.0/2.6.1 were in the public www folder: remove them.
     await hass.async_add_executor_job(remove_legacy_files, hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

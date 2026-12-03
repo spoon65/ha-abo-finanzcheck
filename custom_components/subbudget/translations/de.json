@@ -84,7 +84,7 @@
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
-            "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
+            "reminder_days": "0 = am Fälligkeitstag (und täglich, solange überfällig), sonst X Tage vorher.",
             "reminders": "Standard: bei Automatisch aus, sonst an (X Tage vorher, am Fälligkeitstag und täglich solange überfällig). Bei Automatisch mit „An“ kommt nur ein einmaliger Hinweis vorab.",
             "currency": "Nur relevant, wenn kein Konto/keine Karte gewählt ist.",
             "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten.",
@@ -114,7 +114,7 @@
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
-            "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
+            "reminder_days": "0 = am Fälligkeitstag (und täglich, solange überfällig), sonst X Tage vorher.",
             "reminders": "Standard: bei Automatisch aus, sonst an (X Tage vorher, am Fälligkeitstag und täglich solange überfällig). Bei Automatisch mit „An“ kommt nur ein einmaliger Hinweis vorab.",
             "currency": "Nur relevant, wenn kein Konto/keine Karte gewählt ist.",
             "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten.",
@@ -405,9 +405,6 @@
       },
       "budget_amount": {
         "name": "Budget Betrag"
-      },
-      "form_reminder_days": {
-        "name": "Erinnerung Tage vorher"
       }
     },
     "todo": {
@@ -534,6 +531,9 @@
       },
       "form_recent": {
         "name": "Letzte Beschreibungen"
+      },
+      "form_reminder": {
+        "name": "Erinnerung"
       }
     },
     "text": {

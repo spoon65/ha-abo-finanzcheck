@@ -66,7 +66,20 @@ TYPE_EXPENSE: Final = "expense"
 TYPE_INCOME: Final = "income"
 ENTRY_TYPES: Final = [TYPE_EXPENSE, TYPE_INCOME]
 
-DEFAULT_REMINDER_DAYS: Final = 3
+# 0 = on the due day (and daily while overdue)
+DEFAULT_REMINDER_DAYS: Final = 0
+# Reminder choices in the dashboard form: -1 = off, 0 = on the due day, n = n days before
+REMINDER_OFF: Final = -1
+REMINDER_CHOICES: Final = {
+    REMINDER_OFF: "Aus",
+    0: "Am Fälligkeitstag",
+    1: "1 Tag vorher",
+    2: "2 Tage vorher",
+    3: "3 Tage vorher",
+    5: "5 Tage vorher",
+    7: "7 Tage vorher",
+    14: "14 Tage vorher",
+}
 
 INTERVAL_WEEKS: Final = {"weekly": 1, "biweekly": 2}
 INTERVAL_MONTHS: Final = {"monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12}

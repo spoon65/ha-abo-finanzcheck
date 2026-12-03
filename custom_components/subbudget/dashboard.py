@@ -82,7 +82,7 @@ def _edit_card(ids: Any, title: str, booking: bool = False) -> dict[str, Any] | 
             _row(ids.hub("select", "form_interval"), "Intervall"),
             _row(ids.hub("select", "form_mode"), "Ausführung"),
             _row(ids.hub("select", "form_abo"), "Abo?"),
-            _row(ids.hub("number", "form_reminder_days"), "Erinnerung (Tage vorher, 0 = aus)"),
+            _row(ids.hub("select", "form_reminder"), "Erinnerung"),
         ]
     )
     return _entities(
@@ -422,7 +422,7 @@ def build_dashboard(
             _row(ids.hub("select", "form_interval"), "Intervall"),
             _row(ids.hub("select", "form_mode"), "Ausführung"),
             _row(ids.hub("select", "form_abo"), "Abo?"),
-            _row(ids.hub("number", "form_reminder_days"), "Erinnerung (Tage vorher, 0 = aus)"),
+            _row(ids.hub("select", "form_reminder"), "Erinnerung"),
             _press(ids.hub("button", "save_subscription"), "Als Abo / Fixkosten speichern", "Speichern"),
         ],
     )
@@ -514,9 +514,9 @@ def build_dashboard(
                             [
                                 {"type": "section", "label": f"Push an: {notify_label}"},
                                 _press(ids.hub("button", "check_reminders"), "Fällige jetzt prüfen", "Prüfen", "mdi:bell-check"),
-                                {"type": "section", "label": "🔄 Automatisch: wird am Fälligkeitstag selbst verbucht, keine Erinnerung (außer eingeschaltet: dann einmal vorab)."},
-                                {"type": "section", "label": "✋ Manuell / 🧾 Variabel: Erinnerung X Tage vorher, am Fälligkeitstag und täglich solange überfällig. Variabel: Betrag selbst als Buchung erfassen (Text = Name des Postens), dann abhaken."},
-                                {"type": "section", "label": "Tage vorher und Ausführung: pro Posten rechts unter Bearbeiten (0 = keine Erinnerung)."},
+                                {"type": "section", "label": "🔄 Automatisch: wird am Fälligkeitstag selbst verbucht, keine Erinnerung (außer eingeschaltet: dann ein einmaliger Hinweis)."},
+                                {"type": "section", "label": "✋ Manuell / 🧾 Variabel: Erinnerung am Fälligkeitstag (oder X Tage vorher) und täglich, bis abgehakt. Variabel: Betrag selbst als Buchung erfassen (Text = Name des Postens), dann abhaken."},
+                                {"type": "section", "label": "Erinnerung und Ausführung: pro Posten rechts unter Bearbeiten."},
                             ]
                             if ids.hub("button", "check_reminders") else [],
                         ),

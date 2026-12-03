@@ -34,6 +34,7 @@ from .const import (
     MODES,
     VARIABLE_AVERAGE_OF,
     INTERVAL_LABELS_DE,
+    REMINDER_OFF,
     CURRENCIES,
     MONTHLY_FACTOR,
     EXPENSE_CATEGORIES,
@@ -1235,24 +1236,29 @@ class SubBudgetManager:
             await self._async_save()
         for sub in self.upcoming():
             if self.should_remind(sub):
-                await self._async_remind(sub, self.days_until(sub.subentry_id))
+                await self._async_remind(sub, self.days_until(sub.subentry_id), self._booked_today(sub))
         self.signal()
 
     def should_remind(self, sub: Subscription) -> bool:
         """Reminder rules per mode.
 
-        - automatic: only when switched on, and then a single heads-up X days before
-          (it is paid by itself, so no nagging on the day or afterwards)
-        - manual / variable: X days before, on the due day and daily while overdue
+        - automatic: only when switched on, and then a single note X days before
+          (or, with 0, on the day it was booked); no nagging afterwards
+        - manual / variable: X days before (0 = not before), on the due day and
+          daily while overdue
         """
         if not sub.reminders:
             return False
         days = self.days_until(sub.subentry_id)
         if sub.mode == MODE_AUTO:
-            return days == sub.reminder_days
+            return self._booked_today(sub) if sub.reminder_days == 0 else days == sub.reminder_days
         return days == sub.reminder_days or days <= 0
 
-    async def _async_remind(self, sub: Subscription, days: int) -> None:
+    def _booked_today(self, sub: Subscription) -> bool:
+        """Automatic entry that went through today (it is booked at midnight)."""
+        return sub.mode == MODE_AUTO and self.last_paid(sub.subentry_id) == self.today()
+
+    async def _async_remind(self, sub: Subscription, days: int, booked_today: bool = False) -> None:
         info = self.payment_info(sub)
         due = self.next_due(sub.subentry_id)
         if days > 0:
@@ -1266,7 +1272,15 @@ class SubBudgetManager:
         converted = info[f"amount_{other.lower()}"]
         extra = f" (≈ {converted:,.2f} {other})" if converted is not None else ""
         source = self.source_label(sub.payment_source)
-        if sub.mode == MODE_AUTO:
+        if booked_today:
+            via = f" ({source})" if source else ""
+            if sub.is_income:
+                message = f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} ist heute automatisch eingegangen{via}."
+                title = "ℹ️ Eingang verbucht"
+            else:
+                message = f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} wurde heute automatisch abgebucht{via}."
+                title = "ℹ️ Automatisch abgebucht"
+        elif sub.mode == MODE_AUTO:
             via = f" von {source}" if source else ""
             if sub.is_income:
                 message = f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} kommt am {due:%d.%m.%Y} automatisch rein{via} – {when}."
@@ -1448,7 +1462,7 @@ class SubBudgetManager:
             "start_date": (self.draft.get("date") or self.today()).isoformat(),
             "category": self.draft.get("category", "other"),
             "mode": self.draft_mode(),
-            "reminder_days": 3,
+            "reminder_days": 0,
         }
         data["auto_advance"] = data["mode"] == MODE_AUTO  # for older versions
         self._apply_form_flags(data)
@@ -1461,21 +1475,24 @@ class SubBudgetManager:
         return mode if mode in MODES else MODE_AUTO
 
     def draft_reminder_days(self) -> int:
-        """Reminder field of the form; unset = default of the chosen mode (auto: none)."""
+        """Reminder field of the form: -1 off, 0 on the due day, n days before.
+
+        Unset = default of the chosen mode (automatic: off, otherwise on the due day).
+        """
         days = self.draft.get("reminder_days")
         if days is None:
-            return 0 if self.draft_mode() == MODE_AUTO else 3
+            return REMINDER_OFF if self.draft_mode() == MODE_AUTO else 0
         return int(days)
 
     def _apply_form_flags(self, data: dict[str, Any], mode_changed: bool = False) -> None:
-        """Reminders (0 days = off) and the Abo flag from the dashboard form.
+        """Reminders (-1 = off, 0 = on the due day) and the Abo flag from the dashboard form.
 
         A new mode without an explicit lead time gets that mode's default.
         """
         if self.draft.get("reminder_days") is not None or "reminders" not in data or mode_changed:
             days = self.draft_reminder_days()
-            data["reminders"] = days > 0
-            if days > 0:
+            data["reminders"] = days >= 0
+            if days >= 0:
                 data["reminder_days"] = days
         abo = self.draft.get("abo")
         if abo in ("yes", "no"):
@@ -1604,7 +1621,7 @@ class SubBudgetManager:
                 date=self.next_due(ident),
                 entry_type=sub.entry_type, category=sub.category, interval=sub.interval,
                 source=sub.payment_source,
-                reminder_days=sub.reminder_days if sub.reminders else 0,
+                reminder_days=sub.reminder_days if sub.reminders else REMINDER_OFF,
                 mode=sub.mode, abo="yes" if sub.abo else "no",
             )
         elif kind == "tx":

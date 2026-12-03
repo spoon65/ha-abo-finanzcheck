@@ -18,6 +18,7 @@ from .const import (
     MODE_AUTO,
     MODE_LABELS_DE,
     MODES,
+    REMINDER_CHOICES,
     TRANSACTION_CATEGORIES,
     TYPE_EXPENSE,
     TYPE_INCOME,
@@ -66,6 +67,7 @@ async def async_setup_entry(
             MonthSelect(m),
             ListSourceSelect(m),
             RecentSelect(m),
+            ReminderSelect(m),
             EditSelect(m, "edit_target", "sub"),
             EditSelect(m, "edit_booking", "tx"),
         ]
@@ -231,3 +233,32 @@ class RecentSelect(SubBudgetEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         self.manager.use_recent(option)
+
+
+class ReminderSelect(SubBudgetEntity, SelectEntity):
+    """When to remind: off, on the due day, or some days before."""
+
+    _attr_icon = "mdi:bell-ring-outline"
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "form_reminder")
+
+    @property
+    def options(self) -> list[str]:
+        days = self.manager.draft_reminder_days()
+        labels = list(REMINDER_CHOICES.values())
+        if days not in REMINDER_CHOICES:  # e.g. 10 days set in the settings dialog
+            labels.append(f"{days} Tage vorher")
+        return labels
+
+    @property
+    def current_option(self) -> str:
+        days = self.manager.draft_reminder_days()
+        return REMINDER_CHOICES.get(days, f"{days} Tage vorher")
+
+    async def async_select_option(self, option: str) -> None:
+        days = next((d for d, label in REMINDER_CHOICES.items() if label == option), None)
+        if days is None and option.endswith(" Tage vorher"):
+            days = int(option.split()[0])
+        if days is not None:
+            self.manager.set_draft("reminder_days", days)

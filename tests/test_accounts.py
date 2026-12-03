@@ -654,8 +654,8 @@ async def test_reminders_to_ntfy(hass: HomeAssistant, aioclient_mock: AiohttpCli
     opt = next(o for o in hass.states.get(sel).attributes["options"] if "Netflix" in o)
     await call("select", "select_option", {"entity_id": sel, "option": opt})
     # automatic (card) subscription: no reminder by default
-    assert val(hass, "number.subbudget_reminder_days_before") == 0
-    await call("number", "set_value", {"entity_id": "number.subbudget_reminder_days_before", "value": 2})
+    assert hass.states.get("select.subbudget_reminder").state == "Aus"
+    await call("select", "select_option", {"entity_id": "select.subbudget_reminder", "option": "2 Tage vorher"})
     await call("button", "press", {"entity_id": "button.subbudget_save_change"})
     sub = next(s for s in entry.runtime_data.subscriptions.values() if s.name == "Netflix")
     assert sub.reminder_days == 2 and sub.reminders
@@ -677,7 +677,7 @@ async def test_reminders_to_ntfy(hass: HomeAssistant, aioclient_mock: AiohttpCli
     # 0 = reminders off
     opt = next(o for o in hass.states.get(sel).attributes["options"] if "Netflix" in o)
     await call("select", "select_option", {"entity_id": sel, "option": opt})
-    await call("number", "set_value", {"entity_id": "number.subbudget_reminder_days_before", "value": 0})
+    await call("select", "select_option", {"entity_id": "select.subbudget_reminder", "option": "Aus"})
     await call("button", "press", {"entity_id": "button.subbudget_save_change"})
     sub = next(s for s in entry.runtime_data.subscriptions.values() if s.name == "Netflix")
     assert not sub.reminders

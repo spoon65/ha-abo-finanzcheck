@@ -206,9 +206,9 @@ async def test_manual_and_dashboard_form(hass: HomeAssistant, aioclient_mock: Ai
     await call("select", "select_option", {"entity_id": "select.subbudget_subscription_interval", "option": "vierteljährlich"})
     # reminder field follows the mode: automatic = 0, variable = 3
     await call("select", "select_option", {"entity_id": "select.subbudget_execution", "option": "Automatisch (Dauerauftrag / Lastschrift / Karte)"})
-    assert float(hass.states.get("number.subbudget_reminder_days_before").state) == 0
+    assert hass.states.get("select.subbudget_reminder").state == "Aus"
     await call("select", "select_option", {"entity_id": "select.subbudget_execution", "option": "Variabler Betrag (Rechnung prüfen)"})
-    assert float(hass.states.get("number.subbudget_reminder_days_before").state) == 3
+    assert hass.states.get("select.subbudget_reminder").state == "Am Fälligkeitstag"
     await call("button", "press", {"entity_id": "button.subbudget_save_as_subscription"})
     wasser = next(v for v in entry.subentries.values() if v.title == "Wasser")
     assert wasser.data["mode"] == "variable" and wasser.data["reminders"] and not wasser.data["auto_advance"]
@@ -233,10 +233,10 @@ async def test_manual_and_dashboard_form(hass: HomeAssistant, aioclient_mock: Ai
     await hass.async_block_till_done()
     await call("select", "select_option", {"entity_id": sel, "option": opt})
     await call("select", "select_option", {"entity_id": "select.subbudget_execution", "option": "Variabler Betrag (Rechnung prüfen)"})
-    assert float(hass.states.get("number.subbudget_reminder_days_before").state) == 3
+    assert hass.states.get("select.subbudget_reminder").state == "Am Fälligkeitstag"
     await call("button", "press", {"entity_id": "button.subbudget_save_change"})
     gym = entry.runtime_data.subscriptions["sub_gym"]
-    assert gym.mode == "variable" and gym.reminders and gym.reminder_days == 3
+    assert gym.mode == "variable" and gym.reminders and gym.reminder_days == 0
 
 
 async def test_recent_descriptions(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
@@ -264,3 +264,37 @@ async def test_recent_descriptions(hass: HomeAssistant, aioclient_mock: AiohttpC
     await call("button", "press", {"entity_id": "button.subbudget_save_booking"})
     assert [t.description for t in m.transactions] == ["Wasser PWA", "Wasser PWA"]
     assert hass.states.get(sel).state == "– Vorlage wählen –"  # form cleared
+
+
+async def test_reminder_on_due_day(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    """'Am Fälligkeitstag': nothing before, then on the day and daily until ticked off."""
+    calls = async_mock_service(hass, "notify", "phone")
+    entry = await _setup(hass, aioclient_mock, freezer)
+    events = async_capture_events(hass, EVENT_PAYMENT_DUE)
+    for sid in ("sub_miete", "sub_strom"):
+        sub = entry.subentries[sid]
+        hass.config_entries.async_update_subentry(entry, sub, data={**sub.data, "reminder_days": 0})
+        await hass.async_block_till_done()
+    assert entry.runtime_data.subscriptions["sub_strom"].reminder_days == 0
+
+    async def check(day: str) -> list[str]:
+        events.clear()
+        freezer.move_to(f"{day} 08:00:00+00:00")
+        await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_check_reminders_now"}, blocking=True)
+        await hass.async_block_till_done()
+        return sorted({e.data["name"] for e in events})
+
+    print({k: (v.reminder_days, v.reminders) for k, v in entry.runtime_data.subscriptions.items()}, entry.subentries["sub_strom"].data)
+    assert await check("2026-12-03") == []
+    assert await check("2026-12-05") == ["Miete"]
+    assert await check("2026-12-06") == ["Miete", "Strom"]
+    assert "heute" in next(c for c in calls if "Strom" in c.data["message"]).data["message"]
+
+    # automatic with "Am Fälligkeitstag": one note on the day it was debited
+    sub = entry.subentries["sub_gym"]
+    hass.config_entries.async_update_subentry(entry, sub, data={**sub.data, "reminders": True, "reminder_days": 0})
+    await hass.async_block_till_done()
+    assert "Fitness" not in await check("2026-12-19")
+    assert "Fitness" in await check("2026-12-20")
+    assert "heute automatisch abgebucht" in next(c for c in calls if "Fitness" in c.data["message"]).data["message"]
+    assert "Fitness" not in await check("2026-12-21")

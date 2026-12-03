@@ -84,7 +84,7 @@
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
-            "reminder_days": "Reminds X days before and on the due date.",
+            "reminder_days": "0 = on the due day (and daily while overdue), otherwise X days before.",
             "reminders": "Default: off for automatic, otherwise on (X days before, on the due day and daily while overdue). Automatic with 'On' only sends one heads-up beforehand.",
             "currency": "Only used if no account/card is selected.",
             "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
@@ -114,7 +114,7 @@
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
-            "reminder_days": "Reminds X days before and on the due date.",
+            "reminder_days": "0 = on the due day (and daily while overdue), otherwise X days before.",
             "reminders": "Default: off for automatic, otherwise on (X days before, on the due day and daily while overdue). Automatic with 'On' only sends one heads-up beforehand.",
             "currency": "Only used if no account/card is selected.",
             "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
@@ -405,9 +405,6 @@
       },
       "budget_amount": {
         "name": "Budget amount"
-      },
-      "form_reminder_days": {
-        "name": "Reminder days before"
       }
     },
     "todo": {
@@ -534,6 +531,9 @@
       },
       "form_recent": {
         "name": "Recent descriptions"
+      },
+      "form_reminder": {
+        "name": "Reminder"
       }
     },
     "text": {
