@@ -33,11 +33,11 @@ class _Ids:
         return self.get(platform, f"account_{currency.lower()}", key)
 
 
-def _entities(title: str, rows: list[Any], **extra: Any) -> dict[str, Any] | None:
+def _entities(title: str | None, rows: list[Any], **extra: Any) -> dict[str, Any] | None:
     rows = [r for r in rows if r]
     if not rows:
         return None
-    return {"type": "entities", "title": title, "entities": rows, **extra}
+    return {"type": "entities", **({"title": title} if title else {}), "entities": rows, **extra}
 
 
 def _row(entity_id: str | None, name: str) -> dict[str, Any] | None:
@@ -116,6 +116,40 @@ def _flex_fixed(entity_id: str, currency: str, group: str, title: str) -> dict[s
         **({"sort_by": "sort+"} if group == "yearly" else {}),
         "columns": columns,
     }
+
+
+def _flex_abos(entity_id: str, currency: str) -> dict[str, Any]:
+    """flex-table-card listing every subscription of one currency, next due first."""
+    key = f"{currency.lower()}_abos"
+    return {
+        "type": "custom:flex-table-card",
+        "title": "📺 Abos einzeln",
+        "entities": _only(entity_id),
+        "sort_by": "sort+",
+        "display_footer": True,
+        "columns": [
+            {"id": "sort", "data": f"{key}.sort", "hidden": True},
+            {"name": "Fällig", "data": f"{key}.next_due", "footer_type": "text", "footer_text": "Ø pro Monat"},
+            {"name": "Abo", "data": f"{key}.name"},
+            {"name": "Intervall", "data": f"{key}.interval"},
+            {"name": f"Betrag {currency}", "data": f"{key}.amount", "align": "right", "modify": _NUM_JS},
+            {"name": "Ø / Monat", "data": f"{key}.per_month", "align": "right", "sort_unmodified": True,
+             "modify": _NUM_JS, "footer_type": "sum", "footer_modify": _NUM_JS},
+            {"name": "Von", "data": f"{key}.to"},
+            {"name": "", "data": f"{key}.status", "align": "center"},
+        ],
+    }
+
+
+def _abo_table(entity_id: str, currency: str) -> str:
+    return (
+        _FMT.format()
+        + f"{{% set rows = (state_attr('{entity_id}', '{currency.lower()}_abos') or []) | sort(attribute='sort') %}}"
+        "{% if rows %}| Fällig | Abo | Intervall | Betrag | Ø / Monat | Von | |\n|:--|:--|:--|--:|--:|:--|:-:|\n"
+        "{% for r in rows %}| {{ r.next_due }} | {{ r.name }} | {{ r.interval }} | {{ f(r.amount) }} | "
+        "{{ f(r.per_month) }} | {{ r.to }} | {{ r.status }} |\n{% endfor %}"
+        "{% else %}Keine Abos.{% endif %}"
+    )
 
 
 def _mushroom_balances(m: SubBudgetManager, ids: Any, net_worth: str | None, acc_balance: Any) -> dict[str, Any]:
@@ -233,12 +267,9 @@ def build_dashboard(
     balances.append({"entity": ids.hub("sensor", "exchange_rate"), "name": "CHF → THB"})
     balances = [b for b in balances if b.get("type") == "section" or b.get("entity")]
 
-    next_payment_ids = [
-        eid for sid in m.subscriptions if (eid := ids.get("sensor", sid, "next_payment"))
-    ]
     upcoming_md = (
         "{% set ns = namespace(rows=[]) %}"
-        f"{{% for e in {next_payment_ids!r} %}}"
+        "{% for e in integration_entities('subbudget') | select('match', 'sensor[.].*_next_payment$') %}"
         "{% set s = states[e] %}{% if s and s.state not in ['unknown','unavailable'] %}"
         "{% set ns.rows = ns.rows + [s] %}{% endif %}{% endfor %}"
         "{% set rows = ns.rows | sort(attribute='state') %}"
@@ -324,38 +355,49 @@ def build_dashboard(
         ],
     )
     tx_sensor = ids.hub("sensor", "transactions_this_month")
-    tx_list = (
-        {
-            "type": "vertical-stack",
-            "cards": [
-                _entities("📒 Buchungen", [_row(ids.hub("select", "booking_month"), "Monat")]),
-                _flex_tx(tx_sensor) if enhanced else {"type": "markdown", "content": _tx_table(tx_sensor)},
-            ],
-        }
-        if tx_sensor
-        else None
+    saved_md = (
+        f"{{% set ls = state_attr('{tx_sensor}', 'last_saved') %}}"
+        "{% if ls %}✅ **Gespeichert** ({{ ls.time }}): {{ ls.text }}"
+        "{% else %}Nach dem Speichern steht hier, was gespeichert wurde. Das Formular leert sich danach.{% endif %}"
+        if tx_sensor else None
     )
+    export_card = _entities(
+        "💾 Sichern & Exportieren",
+        [
+            _press(ids.hub("button", "export"), "Export erstellen (CSV/JSON)", "Exportieren"),
+            {"type": "section", "label": "Links kommen als Benachrichtigung (1 Stunde gültig). Gesichert ist alles auch im HA-Backup."},
+        ]
+        if ids.hub("button", "export") else [],
+    )
+
+    def _section(cards: list[Any], **extra: Any) -> dict[str, Any] | None:
+        cards = [c for c in cards if c]
+        return {"type": "grid", **extra, "cards": cards} if cards else None
+
     planning = {
         "title": "Budget & Erfassung",
         "path": "budget",
         "icon": "mdi:pencil-plus",
-        "cards": [
-            c
-            for c in [
-                form,
-                budgets,
-                {"type": "markdown", "title": "📊 Monat im Griff", "content": budget_md},
-                tx_list,
-                _entities(
-                    "💾 Sichern & Exportieren",
+        "type": "sections",
+        "max_columns": 3,
+        "sections": [
+            sec
+            for sec in [
+                _section([form, {"type": "markdown", "content": saved_md} if saved_md else None]),
+                _section([budgets, export_card]),
+                _section([{"type": "markdown", "title": "📊 Monat im Griff", "content": budget_md}]),
+                _section(
                     [
-                        _press(ids.hub("button", "export"), "Export erstellen (CSV/JSON)", "Exportieren"),
-                        {"type": "section", "label": "Links kommen als Benachrichtigung. Gesichert ist alles auch im HA-Backup."},
-                    ]
-                    if ids.hub("button", "export") else [],
-                ),
+                        {"type": "heading", "heading": "📒 Buchungen"},
+                        _entities(None, [_row(ids.hub("select", "booking_month"), "Monat")]),
+                        _flex_tx(tx_sensor) if enhanced else {"type": "markdown", "content": _tx_table(tx_sensor)},
+                    ],
+                    column_span=3,
+                )
+                if tx_sensor
+                else None,
             ]
-            if c
+            if sec
         ],
     }
 
@@ -382,6 +424,8 @@ def build_dashboard(
                                     {"type": "markdown", "title": "🔁 Monatlich", "content": _fixed_table(fixed, "monthly", cur)},
                                 )
                             ),
+                            _flex_abos(fixed, cur) if enhanced
+                            else {"type": "markdown", "title": "📺 Abos einzeln", "content": _abo_table(fixed, cur)},
                             {"type": "markdown", "title": f"Σ {cur}", "content": _fixed_summary(fixed, cur)},
                         ],
                     }

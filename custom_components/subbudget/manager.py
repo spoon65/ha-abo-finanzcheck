@@ -26,6 +26,7 @@ from homeassistant.util.ulid import ulid_now
 from .const import (
     ABO_CATEGORIES,
     CATEGORY_LABELS_DE,
+    INTERVAL_LABELS_DE,
     CURRENCIES,
     MONTHLY_FACTOR,
     EXPENSE_CATEGORIES,
@@ -53,6 +54,11 @@ from .const import (
 from .models import Account, Bank, Card, Subscription, Transaction
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def fmt_money(value: float, digits: int = 2) -> str:
+    """1234.5 -> 1'234.50 (Swiss style)."""
+    return f"{value:,.{digits}f}".replace(",", "'")
 
 
 class RateCoordinator(DataUpdateCoordinator[float]):
@@ -874,6 +880,22 @@ class SubBudgetManager:
                         "amount": ab["per_month"], "to": "–", "status": icons[ab["status"]],
                     }
                 )
+        for cur in CURRENCIES:
+            # every subscription on its own, next due first
+            rows[f"{cur.lower()}_abos"] = [
+                {
+                    "sort": i["next_due"],
+                    "next_due": f"{i['next_due'][8:10]}.{i['next_due'][5:7]}.{i['next_due'][:4]}",
+                    "name": i["name"],
+                    "interval": INTERVAL_LABELS_DE.get(i["interval"], i["interval"]),
+                    "amount": i["amount"],
+                    "per_month": i["per_month"],
+                    "to": i["paid_from"] or "–",
+                    "status": icons[i["status"]],
+                }
+                for i in sorted(items, key=lambda i: i["next_due"])
+                if i["currency"] == cur and i["abo"]
+            ]
         return {
             "month": today.strftime("%Y-%m"),
             "abos": abo_groups,
@@ -884,6 +906,18 @@ class SubBudgetManager:
             "totals": totals,
             "converted": converted,
         }
+
+    # ------------------------------------------------------------ feedback
+    @property
+    def last_saved(self) -> dict[str, str] | None:
+        """What the dashboard form saved last (survives the reload after a new subscription)."""
+        return self.hass.data.get(f"{DOMAIN}_last_saved")
+
+    def note_saved(self, text: str) -> None:
+        self.hass.data[f"{DOMAIN}_last_saved"] = {
+            "text": text, "time": dt_util.now().strftime("%d.%m. %H:%M"),
+        }
+        self.signal()
 
     # ------------------------------------------------------- month overview
     def month_overview(self, currency: str) -> dict[str, Any]:
@@ -1146,7 +1180,11 @@ class SubBudgetManager:
         )
         for key in ("amount", "description", "date"):
             self.draft.pop(key, None)
-        self.signal()
+        info = self.transaction_info(tx)
+        self.note_saved(
+            f"Buchung: {info['text']}, {fmt_money(tx.amount)} {tx.currency}"
+            f" ({info['via']}, {tx.date.strftime('%d.%m.%Y')})"
+        )
         return tx
 
     def submit_subscription_data(self) -> tuple[str, dict[str, Any]]:
@@ -1176,7 +1214,13 @@ class SubBudgetManager:
         category = self.draft.get("budget_category")
         if category not in EXPENSE_CATEGORIES:
             category = EXPENSE_CATEGORIES[0]
-        await self.async_set_budget(currency, float(self.draft.get("budget_amount") or 0), category)
+        amount = float(self.draft.get("budget_amount") or 0)
+        await self.async_set_budget(currency, amount, category)
+        label = CATEGORY_LABELS_DE.get(category, category)
+        self.note_saved(
+            f"Budget {label}: {fmt_money(amount, 0)} {currency} pro Monat"
+            if amount else f"Budget {label} ({currency}) entfernt"
+        )
 
     def view_bounds(self) -> tuple[date, date]:
         """First and last day of the month shown in the booking list."""

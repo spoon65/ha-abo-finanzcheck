@@ -288,6 +288,9 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_as_subscription"}, blocking=True)
     await hass.async_block_till_done()
     assert any(s.title == "Gym" and s.data["payment_source"] == "card_visa" for s in entry.subentries.values())
+    # feedback after saving, survives the reload
+    saved = hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]
+    assert saved["text"].startswith("Abo: Gym, 30.00 CHF monatlich, erste Fälligkeit 03.12.2026"), saved
 
     # budget form
     await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_budget_category", "option": "food"}, blocking=True)
@@ -295,6 +298,9 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_budget"}, blocking=True)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.chf_budget_used").attributes["categories"]["food"]["spent"] == 12.5
+    assert hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]["text"] == (
+        "Budget Lebensmittel & Haushalt: 200 CHF pro Monat"
+    )
 
     # older month in the booking list
     await hass.services.async_call(DOMAIN, "add_transaction", {"source": "acc_ubs", "amount": 5, "date": "2026-10-15"}, blocking=True)
@@ -315,8 +321,16 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     assert "None" not in text and "null" not in text, text
     assert "sensor.ubs_privatkonto_balance" in text and "button.subbudget_save_booking" in text
     assert '"attribute": "total_thb"' in text and '"type": "conditional"' in text
-    # templates render
+    # Budget view: sections, booking table is a plain card (no stack)
+    budget = dash["views"][1]
+    assert budget["type"] == "sections" and budget["sections"][-1]["column_span"] == 3
+    # new subscriptions appear in the next payments and in the per-subscription list
     from homeassistant.helpers.template import Template
+    nxt = next(c for c in dash["views"][0]["cards"] if c.get("title") == "📅 Nächste Zahlungen")
+    assert "Gym" in Template(nxt["content"], hass).async_render(strict=True)
+    abos = hass.states.get("sensor.subbudget_fixed_costs_per_month").attributes["chf_abos"]
+    assert [a["name"] for a in abos] == ["Netflix"] and abos[0]["interval"] == "monatlich"
+    # templates render
     for view in dash["views"]:
         all_cards = [*view.get("cards", []), *(c for sec in view.get("sections", []) for c in sec["cards"])]
         for card in all_cards:

@@ -117,6 +117,14 @@ CATEGORY_LABELS_DE: Final = {
     "transfer": "Überweisung",
     "adjustment": "Saldo-Korrektur",
 }
+INTERVAL_LABELS_DE: Final = {
+    "weekly": "wöchentlich",
+    "biweekly": "alle 2 Wochen",
+    "monthly": "monatlich",
+    "quarterly": "vierteljährlich",
+    "semiannual": "halbjährlich",
+    "yearly": "jährlich",
+}
 # Shown as one "Abos" line per currency in the fixed-cost plan.
 ABO_CATEGORIES: Final = ("streaming", "software")
 # Only used for bookings, not for subscriptions

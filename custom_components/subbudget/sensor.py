@@ -359,7 +359,7 @@ class AccountBalanceSensor(SubBudgetEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_suggested_display_precision = 2
     _attr_icon = "mdi:bank"
-    _unrecorded_attributes = frozenset({"transactions"})
+    _unrecorded_attributes = frozenset({"transactions", "last_saved"})
 
     def __init__(self, manager: SubBudgetManager, account: Account) -> None:
         super().__init__(manager, "balance", obj=account)
@@ -400,7 +400,7 @@ class CardSpentSensor(SubBudgetEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_suggested_display_precision = 2
     _attr_icon = "mdi:credit-card-outline"
-    _unrecorded_attributes = frozenset({"transactions"})
+    _unrecorded_attributes = frozenset({"transactions", "last_saved"})
 
     def __init__(self, manager: SubBudgetManager, card: Card) -> None:
         super().__init__(manager, "card_spent_this_month", obj=card)
@@ -477,7 +477,7 @@ class FixedCostsSensor(SubBudgetEntity, SensorEntity):
     _attr_icon = "mdi:calendar-sync"
     _unrecorded_attributes = frozenset({
         "items", "totals", "converted", "abos", "payees",
-        "chf_yearly", "chf_monthly", "thb_yearly", "thb_monthly",
+        "chf_yearly", "chf_monthly", "thb_yearly", "thb_monthly", "chf_abos", "thb_abos",
     })
 
     def __init__(self, manager: SubBudgetManager) -> None:
@@ -525,7 +525,7 @@ class TransactionsSensor(SubBudgetEntity, SensorEntity):
     """Bookings of the month picked in the dashboard (default: current month)."""
 
     _attr_icon = "mdi:format-list-bulleted"
-    _unrecorded_attributes = frozenset({"transactions"})
+    _unrecorded_attributes = frozenset({"transactions", "last_saved"})
 
     def __init__(self, manager: SubBudgetManager) -> None:
         super().__init__(manager, "transactions_this_month")
@@ -542,4 +542,5 @@ class TransactionsSensor(SubBudgetEntity, SensorEntity):
         return {
             "month": start.strftime("%Y-%m"),
             "transactions": _tx_list(m, txs),
+            "last_saved": m.last_saved,
         }

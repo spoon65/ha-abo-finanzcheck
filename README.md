@@ -128,6 +128,12 @@ Die Karte auf der Übersicht zeigt pro Währung, was diesen Monat Sache ist:
 
 Die Zahlen stehen als Attribut `month_overview` am Sensor „Budget genutzt“ der Währung.
 
+## 📺 Abos sehen (ab v2.7)
+
+- Im Tab **Fixkosten** gibt es pro Währung die Liste **Abos einzeln** (Fälligkeit, Intervall, Betrag, Ø pro Monat, Konto/Karte, Status). In den Monats-Tabellen bleiben Abos eine Sammelzeile.
+- **Nächste Zahlungen** auf der Übersicht findet neue Abos automatisch, ohne das Dashboard neu zu erzeugen.
+- Nach „Speichern“ im Formular zeigt eine Zeile darunter, was gespeichert wurde. Das Formular leert sich danach.
+
 ## 💾 Sichern und Exportieren (ab v2.6)
 
 - **Sichern**: Alle Daten liegen in `/config/.storage/` und sind in jedem Home-Assistant-Backup enthalten.

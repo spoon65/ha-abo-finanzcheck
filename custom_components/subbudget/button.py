@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from types import MappingProxyType
 
 from homeassistant.components.button import ButtonEntity
@@ -10,9 +11,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import SubBudgetConfigEntry
-from .const import SUBENTRY_TYPE
+from .const import (
+    CONF_AMOUNT,
+    CONF_CURRENCY,
+    CONF_INTERVAL,
+    CONF_START_DATE,
+    INTERVAL_LABELS_DE,
+    SUBENTRY_TYPE,
+)
 from .entity import SubBudgetEntity
-from .manager import SubBudgetManager
+from .manager import SubBudgetManager, fmt_money
 from .models import Subscription
 
 
@@ -77,6 +85,11 @@ class FormButton(SubBudgetEntity, ButtonEntity):
             title, data = m.submit_subscription_data()
             for key in ("amount", "description", "date"):
                 m.draft.pop(key, None)
+            first = date.fromisoformat(data[CONF_START_DATE]).strftime("%d.%m.%Y")
+            m.note_saved(
+                f"Abo: {title}, {fmt_money(data[CONF_AMOUNT])} {data[CONF_CURRENCY]}"
+                f" {INTERVAL_LABELS_DE.get(data[CONF_INTERVAL], data[CONF_INTERVAL])}, erste Fälligkeit {first}"
+            )
             self.hass.config_entries.async_add_subentry(
                 m.entry,
                 ConfigSubentry(
