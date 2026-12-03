@@ -415,13 +415,13 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     from homeassistant.helpers.template import Template
     view = next(v for v in dash["views"] if v["path"] == "fixkosten")
     out = {
-        (sec["cards"][0]["heading"], c["title"]): Template(c["content"], hass).async_render(strict=True)
-        for sec in view["sections"] for c in sec["cards"] if c["type"] == "markdown"
+        (sec["cards"][0].get("heading") or sec["cards"][0]["content"].rsplit(" ", 1)[-1], c["title"]): Template(c["content"], hass).async_render(strict=True)
+        for sec in view["sections"] for c in sec["cards"] if c["type"] == "markdown" and c.get("title")
     }
-    thb_year, thb_month = out[("🇹🇭 THB", "📆 Jährlich")], out[("🇹🇭 THB", "🔁 Monatlich")]
+    thb_year, thb_month = out[("THB", "📆 Jährlich")], out[("THB", "🔁 Monatlich")]
     assert "Krankenkasse" in thb_year and "Okt" in thb_year and "Versicherung CH" not in thb_year
     assert "Haushalt" in thb_month and "Fern" in thb_month
-    chf_month = out[("🇨🇭 CHF", "🔁 Monatlich")]
+    chf_month = out[("CHF", "🔁 Monatlich")]
     assert "Netflix" not in chf_month and "Abos (1, Ø pro Monat) | 20.00" in chf_month, chf_month
     assert "70'000.00" in out[("🌍 Gesamt", "Umgerechnet")]
     assert st.attributes["abos"] == {"CHF": {"count": 1, "per_month": 20.0, "planned_month": 20.0, "status": "open"}}
@@ -478,6 +478,13 @@ async def test_month_overview_and_export(
     chf = hass.states.get("sensor.chf_budget_used").attributes["month_overview"]
     assert chf["budget"] is None and chf["free"] is None and chf["fixed_planned"] == 20
     assert chf["fixed_paid"] == 0
+    # mark paid without booking (balance already includes it): no transaction
+    n_tx = len(hass.states.get("sensor.subbudget_bookings").attributes["transactions"])
+    await hass.services.async_call(DOMAIN, "mark_paid", {"subscription": "Haushalt", "book": False}, blocking=True)
+    await hass.async_block_till_done()
+    assert len(hass.states.get("sensor.subbudget_bookings").attributes["transactions"]) == n_tx
+    o = hass.states.get("sensor.thb_budget_used").attributes["month_overview"]
+    assert o["fixed_paid"] == 82000 and o["variable"] == 3500
     # paid early (due 5 Dec, paid 3 Dec) still counts as paid this month
     await hass.services.async_call(DOMAIN, "mark_paid", {"subscription": "Netflix"}, blocking=True)
     await hass.async_block_till_done()
@@ -529,6 +536,8 @@ async def test_export_download_requires_auth(
     resp = await anon.get(signed)
     assert resp.status == 200 and "Kontostand" in await resp.text()
     assert (await anon.get("/local/subbudget/" + plain.rsplit("/", 1)[1])).status == 404
+    flag = await anon.get("/subbudget_static/flags/th.svg")
+    assert flag.status == 200 and "<svg" in await flag.text()
     client = await hass_client()
     assert (await client.get(plain)).status == 200
     assert (await client.get("/api/subbudget/export/..%2Fsecrets.yaml")).status in (400, 404)

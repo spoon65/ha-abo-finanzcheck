@@ -15,7 +15,7 @@ import re
 
 from aiohttp import web
 
-from homeassistant.components.http import HomeAssistantView
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant
 
@@ -67,11 +67,18 @@ def signed_link(hass: HomeAssistant, fname: str) -> str:
     return async_sign_path(hass, f"{URL_BASE}/{fname}", LINK_VALID)
 
 
-def async_register_view(hass: HomeAssistant) -> None:
+FLAGS_URL = "/subbudget_static/flags"
+
+
+async def async_register_view(hass: HomeAssistant) -> None:
+    """Register the export download view and the (public, harmless) flag images."""
     if hass.data.get(_DATA_VIEW) or not getattr(hass, "http", None):
         return
-    hass.http.register_view(ExportDownloadView())
     hass.data[_DATA_VIEW] = True
+    hass.http.register_view(ExportDownloadView())
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(FLAGS_URL, str(Path(__file__).parent / "flags"), True)]
+    )
 
 
 class ExportDownloadView(HomeAssistantView):

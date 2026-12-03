@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import slugify
 
+from .export import FLAGS_URL
 from .const import CURRENCIES, DOMAIN
 from .entity import ACCOUNT_TOTAL
 from .manager import SubBudgetManager
@@ -420,7 +421,7 @@ def build_dashboard(
                     {
                         "type": "grid",
                         "cards": [
-                            {"type": "heading", "heading": f"{flag} {cur}"},
+                            _cur_heading(cur),
                             *(
                                 (_flex_fixed(fixed, cur, "yearly", "📆 Jährlich"), _flex_fixed(fixed, cur, "monthly", "🔁 Monatlich"))
                                 if enhanced
@@ -434,7 +435,7 @@ def build_dashboard(
                             {"type": "markdown", "title": f"Σ {cur}", "content": _fixed_summary(fixed, cur)},
                         ],
                     }
-                    for cur, flag in (("CHF", "🇨🇭"), ("THB", "🇹🇭"))
+                    for cur in CURRENCIES
                 ),
                 {
                     "type": "grid",
@@ -590,7 +591,14 @@ _BAR = (
     "{% macro bar(p) %}{% set n = [[((p or 0) / 10) | round(0, 'floor') | int, 0] | max, 10] | min %}"
     "{{ '▓' * n }}{{ '░' * (10 - n) }}{% endmacro %}"
 )
-_FLAGS = {"CHF": "🇨🇭", "THB": "🇹🇭"}
+def _flag(currency: str) -> str:
+    """Small flag image (emoji flags show as letters on Windows)."""
+    code = {"CHF": "ch", "THB": "th"}.get(currency)
+    return f'<img src="{FLAGS_URL}/{code}.svg" height="16" alt="{currency}">' if code else ""
+
+
+def _cur_heading(currency: str) -> dict[str, Any]:
+    return {"type": "markdown", "text_only": True, "content": f"### {_flag(currency)} {currency}"}
 
 
 def _month_block(entity_id: str, currency: str) -> str:
@@ -616,7 +624,7 @@ def _month_block(entity_id: str, currency: str) -> str:
         "{% if c.percent >= 100 %} 🔴{% endif %}{% endif %} |\n{% endfor %}{% endif %}"
         "{% endif %}"
     )
-    return body.replace("@E", entity_id).replace("@F", _FLAGS.get(currency, "")).replace("@C", currency)
+    return body.replace("@E", entity_id).replace("@F", _flag(currency)).replace("@C", currency)
 
 
 def _budget_markdown(ids: _Ids) -> str:

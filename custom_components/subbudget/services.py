@@ -123,7 +123,9 @@ SET_BUDGET_SCHEMA = vol.Schema(
         vol.Optional(CONF_CATEGORY): vol.In(CATEGORIES),
     }
 )
-MARK_PAID_SCHEMA = vol.Schema({vol.Required(ATTR_SUBSCRIPTION): cv.string})
+MARK_PAID_SCHEMA = vol.Schema(
+    {vol.Required(ATTR_SUBSCRIPTION): cv.string, vol.Optional("book", default=True): cv.boolean}
+)
 GET_TRANSACTIONS_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_START): cv.date,
@@ -208,7 +210,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def mark_paid(call: ServiceCall) -> None:
         m = _manager(hass)
-        await m.async_mark_paid(m.find_subscription(call.data[ATTR_SUBSCRIPTION]))
+        await m.async_mark_paid(m.find_subscription(call.data[ATTR_SUBSCRIPTION]), book=call.data["book"])
 
     async def export(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_export()

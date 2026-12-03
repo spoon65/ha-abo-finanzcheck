@@ -34,7 +34,7 @@ type SubBudgetConfigEntry = ConfigEntry[SubBudgetManager]
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register services and the export download view."""
     async_setup_services(hass)
-    async_register_view(hass)
+    await async_register_view(hass)
     return True
 
 

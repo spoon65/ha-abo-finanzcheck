@@ -177,6 +177,10 @@ mark_paid:
       required: true
       selector:
         text:
+    book:
+      default: true
+      selector:
+        boolean:
 get_transactions:
   fields:
     start:

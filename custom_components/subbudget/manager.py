@@ -220,11 +220,13 @@ class SubBudgetManager:
             self._state[sid]["next_due"] = due.isoformat()
         return changed
 
-    async def async_mark_paid(self, sid: str) -> None:
+    async def async_mark_paid(self, sid: str, book: bool = True) -> None:
+        """Settle the current due date; ``book=False`` only advances (already in the balance)."""
         sub = self.subscriptions[sid]
         self._state[sid]["last_paid"] = self.today().isoformat()
         self._state[sid]["next_due"] = sub.next_after(self.next_due(sid)).isoformat()
-        self._book_subscription(sub, self.today())
+        if book:
+            self._book_subscription(sub, self.today())
         await self._async_save()
         self.signal()
 

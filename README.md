@@ -134,6 +134,10 @@ Die Zahlen stehen als Attribut `month_overview` am Sensor „Budget genutzt“ d
 - **Nächste Zahlungen** auf der Übersicht findet neue Abos automatisch, ohne das Dashboard neu zu erzeugen.
 - Nach „Speichern“ im Formular zeigt eine Zeile darunter, was gespeichert wurde. Das Formular leert sich danach.
 
+### Als bezahlt markieren ohne Buchung (ab v2.8)
+
+`subbudget.mark_paid` mit `book: false` setzt nur die Fälligkeit weiter, ohne Buchung. Praktisch, wenn der Kontostand die Zahlung schon enthält.
+
 ## 💾 Sichern und Exportieren (ab v2.6)
 
 - **Sichern**: Alle Daten liegen in `/config/.storage/` und sind in jedem Home-Assistant-Backup enthalten.

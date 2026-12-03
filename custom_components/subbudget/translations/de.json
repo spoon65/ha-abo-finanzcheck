@@ -654,6 +654,10 @@
         "subscription": {
           "name": "Eintrag",
           "description": "Name oder ID."
+        },
+        "book": {
+          "name": "Buchen",
+          "description": "Aus = nur als bezahlt markieren, ohne Buchung (z.B. wenn der Kontostand das schon enthält)."
         }
       }
     },

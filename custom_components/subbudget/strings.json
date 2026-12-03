@@ -654,6 +654,10 @@
         "subscription": {
           "name": "Entry",
           "description": "Name or id."
+        },
+        "book": {
+          "name": "Book",
+          "description": "Off = only mark as paid, without a booking (e.g. when the balance already includes it)."
         }
       }
     },
