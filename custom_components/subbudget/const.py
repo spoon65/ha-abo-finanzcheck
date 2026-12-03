@@ -6,6 +6,9 @@ from typing import Final
 
 DOMAIN: Final = "subbudget"
 SUBENTRY_TYPE: Final = "subscription"
+SUBENTRY_BANK: Final = "bank"
+SUBENTRY_ACCOUNT: Final = "account"
+SUBENTRY_CARD: Final = "card"
 
 CURRENCY_CHF: Final = "CHF"
 CURRENCY_THB: Final = "THB"
@@ -17,6 +20,16 @@ CONF_NOTIFY_ACTION: Final = "notify_action"
 CONF_PERSISTENT: Final = "persistent_notification"
 CONF_MANUAL_RATE: Final = "manual_rate"
 CONF_BASE_CURRENCY: Final = "base_currency"
+CONF_RATE_ENTITY: Final = "rate_entity"
+
+# Wise CHF->THB REST sensor (THB per 1 CHF)
+DEFAULT_RATE_ENTITY: Final = "sensor.chf_thb_kurs"
+
+# Bank / account / card fields (stored in subentry.data)
+CONF_BANK: Final = "bank_id"
+CONF_ACCOUNT: Final = "account_id"
+CONF_OPENING_BALANCE: Final = "opening_balance"
+CONF_CREDIT_LIMIT: Final = "credit_limit"
 
 DEFAULT_REMINDER_TIME: Final = "09:00:00"
 
@@ -31,6 +44,7 @@ CONF_AUTO_ADVANCE: Final = "auto_advance"
 CONF_NOTES: Final = "notes"
 CONF_ENTRY_TYPE: Final = "entry_type"
 CONF_REMINDERS: Final = "reminders"
+CONF_PAYMENT_SOURCE: Final = "payment_source"
 
 TYPE_EXPENSE: Final = "expense"
 TYPE_INCOME: Final = "income"
@@ -77,6 +91,10 @@ INCOME_CATEGORIES: Final = [
     "other_income",
 ]
 CATEGORIES: Final = [*EXPENSE_CATEGORIES, *INCOME_CATEGORIES]
+# Only used for bookings, not for subscriptions
+CATEGORY_TRANSFER: Final = "transfer"
+CATEGORY_ADJUSTMENT: Final = "adjustment"
+TRANSACTION_CATEGORIES: Final = [*CATEGORIES, CATEGORY_TRANSFER, CATEGORY_ADJUSTMENT]
 
 DUE_SOON_DAYS: Final = 7
 
@@ -84,4 +102,16 @@ EVENT_PAYMENT_DUE: Final = f"{DOMAIN}_payment_due"
 SIGNAL_UPDATE: Final = f"{DOMAIN}_update_{{}}"
 
 STORAGE_VERSION: Final = 1
+
+# Services
+SERVICE_ADD_TRANSACTION: Final = "add_transaction"
+SERVICE_DELETE_TRANSACTION: Final = "delete_transaction"
+SERVICE_ADD_TRANSFER: Final = "add_transfer"
+SERVICE_SET_BALANCE: Final = "set_balance"
+SERVICE_ADD_SUBSCRIPTION: Final = "add_subscription"
+SERVICE_MARK_PAID: Final = "mark_paid"
+SERVICE_GET_TRANSACTIONS: Final = "get_transactions"
+
+# Max. bookings listed in a state attribute (recorder friendliness)
+MAX_LISTED_TRANSACTIONS: Final = 100
 RATE_API_URL: Final = "https://api.frankfurter.dev/v1/latest?base=CHF&symbols=THB"

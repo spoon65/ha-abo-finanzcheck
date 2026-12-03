@@ -15,7 +15,12 @@ from .const import (
     CONF_CURRENCY,
     CONF_ENTRY_TYPE,
     CONF_INTERVAL,
+    CONF_ACCOUNT,
+    CONF_BANK,
+    CONF_CREDIT_LIMIT,
     CONF_NOTES,
+    CONF_OPENING_BALANCE,
+    CONF_PAYMENT_SOURCE,
     CONF_REMINDER_DAYS,
     CONF_REMINDERS,
     CONF_START_DATE,
@@ -52,6 +57,7 @@ class Subscription:
     notes: str
     entry_type: str = TYPE_EXPENSE
     reminders: bool = True
+    payment_source: str | None = None
 
     @classmethod
     def from_data(cls, subentry_id: str, title: str, data: Mapping[str, Any]) -> Subscription:
@@ -69,6 +75,7 @@ class Subscription:
             notes=data.get(CONF_NOTES, ""),
             entry_type=data.get(CONF_ENTRY_TYPE, TYPE_EXPENSE),
             reminders=bool(data.get(CONF_REMINDERS, True)),
+            payment_source=data.get(CONF_PAYMENT_SOURCE) or None,
         )
 
     @property
@@ -104,3 +111,110 @@ class Subscription:
                     INTERVAL_MONTHS[self.interval] * index,
                     self.start_date.day,
                 )
+
+
+@dataclass(frozen=True, slots=True)
+class Bank:
+    """A bank (groups accounts)."""
+
+    id: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Account:
+    """A bank account with a fixed currency."""
+
+    id: str
+    name: str
+    bank_id: str
+    currency: str
+    opening_balance: float = 0.0
+
+    @classmethod
+    def from_data(cls, subentry_id: str, title: str, data: Mapping[str, Any]) -> Account:
+        return cls(
+            id=subentry_id,
+            name=title,
+            bank_id=data[CONF_BANK],
+            currency=data[CONF_CURRENCY],
+            opening_balance=float(data.get(CONF_OPENING_BALANCE) or 0),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Card:
+    """A credit card settled via one bank account."""
+
+    id: str
+    name: str
+    account_id: str
+    credit_limit: float | None = None
+
+    @classmethod
+    def from_data(cls, subentry_id: str, title: str, data: Mapping[str, Any]) -> Card:
+        limit = data.get(CONF_CREDIT_LIMIT)
+        return cls(
+            id=subentry_id,
+            name=title,
+            account_id=data[CONF_ACCOUNT],
+            credit_limit=float(limit) if limit else None,
+        )
+
+
+@dataclass(slots=True)
+class Transaction:
+    """One booking. ``amount`` is always positive; ``entry_type`` gives the sign."""
+
+    id: str
+    date: date
+    amount: float
+    currency: str
+    entry_type: str
+    account_id: str | None
+    card_id: str | None = None
+    category: str = "other"
+    description: str = ""
+    subscription_id: str | None = None
+    transfer_id: str | None = None
+    original_amount: float | None = None
+    original_currency: str | None = None
+
+    @property
+    def signed(self) -> float:
+        return self.amount if self.entry_type == TYPE_INCOME else -self.amount
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> Transaction:
+        return cls(
+            id=data["id"],
+            date=date.fromisoformat(data["date"]),
+            amount=float(data["amount"]),
+            currency=data["currency"],
+            entry_type=data.get("entry_type", TYPE_EXPENSE),
+            account_id=data.get("account_id"),
+            card_id=data.get("card_id"),
+            category=data.get("category", "other"),
+            description=data.get("description", ""),
+            subscription_id=data.get("subscription_id"),
+            transfer_id=data.get("transfer_id"),
+            original_amount=data.get("original_amount"),
+            original_currency=data.get("original_currency"),
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "date": self.date.isoformat(),
+            "amount": self.amount,
+            "currency": self.currency,
+            "entry_type": self.entry_type,
+            "account_id": self.account_id,
+            "card_id": self.card_id,
+            "category": self.category,
+            "description": self.description,
+            "subscription_id": self.subscription_id,
+            "transfer_id": self.transfer_id,
+            "original_amount": self.original_amount,
+            "original_currency": self.original_currency,
+        }

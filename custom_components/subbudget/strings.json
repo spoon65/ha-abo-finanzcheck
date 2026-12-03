@@ -9,14 +9,16 @@
           "reminder_time": "Reminder time",
           "notify_action": "Notify action (optional)",
           "persistent_notification": "Persistent notification in HA",
-          "manual_rate": "Manual exchange rate THB per CHF (optional)"
+          "manual_rate": "Manual exchange rate THB per CHF (optional)",
+          "rate_entity": "Exchange rate sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Due payments are checked daily at this time.",
           "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
-          "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h.",
-          "base_currency": "Currency of the combined overview (both accounts converted)."
+          "manual_rate": "Overrides the sensor. Leave empty to use the rate sensor (fallback: ECB rate from frankfurter.dev).",
+          "base_currency": "Currency of the combined overview (both accounts converted).",
+          "rate_entity": "Sensor with THB per 1 CHF, e.g. sensor.chf_thb_kurs. Used for all conversions; falls back to the ECB rate if unavailable."
         }
       }
     },
@@ -37,14 +39,16 @@
           "reminder_time": "Reminder time",
           "notify_action": "Notify action (optional)",
           "persistent_notification": "Persistent notification in HA",
-          "manual_rate": "Manual exchange rate THB per CHF (optional)"
+          "manual_rate": "Manual exchange rate THB per CHF (optional)",
+          "rate_entity": "Exchange rate sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Due payments are checked daily at this time.",
           "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
-          "manual_rate": "Leave empty = automatic ECB rate (frankfurter.dev), refreshed every 6 h.",
-          "base_currency": "Currency of the combined overview (both accounts converted)."
+          "manual_rate": "Overrides the sensor. Leave empty to use the rate sensor (fallback: ECB rate from frankfurter.dev).",
+          "base_currency": "Currency of the combined overview (both accounts converted).",
+          "rate_entity": "Sensor with THB per 1 CHF, e.g. sensor.chf_thb_kurs. Used for all conversions; falls back to the ECB rate if unavailable."
         }
       }
     },
@@ -73,14 +77,16 @@
             "reminder_days": "Reminder (days before)",
             "auto_advance": "Paid automatically",
             "notes": "Notes",
-            "reminders": "Send reminders"
+            "reminders": "Send reminders",
+            "payment_source": "Paid from (account or card)"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
             "reminder_days": "Reminds X days before and on the due date.",
             "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
             "reminders": "Usually off for income.",
-            "currency": "Which account the payment runs on: CHF (Switzerland) or THB (Thailand)."
+            "currency": "Only used if no account/card is selected.",
+            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below."
           }
         },
         "reconfigure": {
@@ -96,14 +102,16 @@
             "reminder_days": "Reminder (days before)",
             "auto_advance": "Paid automatically",
             "notes": "Notes",
-            "reminders": "Send reminders"
+            "reminders": "Send reminders",
+            "payment_source": "Paid from (account or card)"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
             "reminder_days": "Reminds X days before and on the due date.",
             "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
             "reminders": "Usually off for income.",
-            "currency": "Which account the payment runs on: CHF (Switzerland) or THB (Thailand)."
+            "currency": "Only used if no account/card is selected.",
+            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below."
           }
         }
       },
@@ -112,6 +120,96 @@
       },
       "abort": {
         "reconfigure_successful": "Subscription saved."
+      }
+    },
+    "bank": {
+      "entry_type": "Bank",
+      "initiate_flow": {
+        "user": "Add bank"
+      },
+      "step": {
+        "user": {
+          "title": "Add bank",
+          "data": {
+            "name": "Name"
+          }
+        },
+        "reconfigure": {
+          "title": "Edit bank",
+          "data": {
+            "name": "Name"
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Bank saved."
+      }
+    },
+    "account": {
+      "entry_type": "Account",
+      "initiate_flow": {
+        "user": "Add account"
+      },
+      "step": {
+        "user": {
+          "title": "Add account",
+          "data": {
+            "bank_id": "Bank",
+            "name": "Name",
+            "currency": "Currency",
+            "opening_balance": "Opening balance"
+          },
+          "data_description": {
+            "currency": "Fixed for this account, cannot be changed later.",
+            "opening_balance": "Balance at the time you start tracking."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit account ({currency})",
+          "data": {
+            "bank_id": "Bank",
+            "name": "Name",
+            "opening_balance": "Opening balance"
+          },
+          "data_description": {
+            "opening_balance": "Tip: to correct the current balance use the action subbudget.set_balance."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Account saved.",
+        "no_banks": "Add a bank first."
+      }
+    },
+    "card": {
+      "entry_type": "Credit card",
+      "initiate_flow": {
+        "user": "Add credit card"
+      },
+      "step": {
+        "user": {
+          "title": "Add credit card",
+          "data": {
+            "name": "Name",
+            "account_id": "Settlement account",
+            "credit_limit": "Credit limit (optional)"
+          },
+          "data_description": {
+            "account_id": "Card bookings are charged to this account."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit credit card",
+          "data": {
+            "name": "Name",
+            "account_id": "Settlement account",
+            "credit_limit": "Credit limit (optional)"
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Card saved.",
+        "no_accounts": "Add an account first."
       }
     }
   },
@@ -147,7 +245,9 @@
         "rental_income": "Rental income",
         "pension": "Pension",
         "investment": "Interest & dividends",
-        "other_income": "Other income"
+        "other_income": "Other income",
+        "transfer": "Transfer",
+        "adjustment": "Balance correction"
       }
     },
     "entry_type": {
@@ -215,6 +315,21 @@
       },
       "balance_this_year": {
         "name": "Balance this year"
+      },
+      "balance": {
+        "name": "Balance"
+      },
+      "card_spent_this_month": {
+        "name": "Spent this month"
+      },
+      "bank_balance": {
+        "name": "Total balance"
+      },
+      "net_worth": {
+        "name": "Total balance all accounts"
+      },
+      "transactions_this_month": {
+        "name": "Bookings this month"
       }
     },
     "button": {
@@ -238,6 +353,184 @@
     "todo": {
       "open_payments": {
         "name": "Open payments"
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_source": {
+      "message": "No account or card named '{value}'."
+    },
+    "ambiguous_source": {
+      "message": "'{value}' matches several accounts, use 'Bank / Account' or the id."
+    },
+    "unknown_subscription": {
+      "message": "No entry named '{value}'."
+    },
+    "unknown_transaction": {
+      "message": "No booking with id '{value}'."
+    },
+    "no_rate": {
+      "message": "No exchange rate available for the conversion."
+    },
+    "same_account": {
+      "message": "Source and target account are the same."
+    },
+    "not_loaded": {
+      "message": "SubBudget is not set up."
+    }
+  },
+  "services": {
+    "add_transaction": {
+      "name": "Add booking",
+      "description": "Books an expense or income on an account or credit card.",
+      "fields": {
+        "source": {
+          "name": "Account or card",
+          "description": "Name, 'Bank / Account' or id."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "Positive amount."
+        },
+        "entry_type": {
+          "name": "Type",
+          "description": "Expense or income."
+        },
+        "category": {
+          "name": "Category"
+        },
+        "description": {
+          "name": "Description"
+        },
+        "date": {
+          "name": "Date",
+          "description": "Default: today."
+        },
+        "currency": {
+          "name": "Currency",
+          "description": "If it differs from the account currency the amount is converted."
+        }
+      }
+    },
+    "delete_transaction": {
+      "name": "Delete booking",
+      "description": "Deletes a booking (both sides of a transfer).",
+      "fields": {
+        "transaction_id": {
+          "name": "Booking id"
+        }
+      }
+    },
+    "add_transfer": {
+      "name": "Transfer",
+      "description": "Moves money between two accounts, e.g. CHF to THB.",
+      "fields": {
+        "from_account": {
+          "name": "From account"
+        },
+        "to_account": {
+          "name": "To account"
+        },
+        "amount": {
+          "name": "Amount sent",
+          "description": "In the currency of the source account."
+        },
+        "amount_received": {
+          "name": "Amount received",
+          "description": "Default: converted with the current rate."
+        },
+        "date": {
+          "name": "Date"
+        },
+        "description": {
+          "name": "Description"
+        }
+      }
+    },
+    "set_balance": {
+      "name": "Set balance",
+      "description": "Books a correction so the account shows the given balance.",
+      "fields": {
+        "account": {
+          "name": "Account"
+        },
+        "balance": {
+          "name": "New balance"
+        },
+        "date": {
+          "name": "Date"
+        }
+      }
+    },
+    "add_subscription": {
+      "name": "Add subscription",
+      "description": "Creates a recurring payment or income.",
+      "fields": {
+        "name": {
+          "name": "Name"
+        },
+        "amount": {
+          "name": "Amount"
+        },
+        "source": {
+          "name": "Account or card"
+        },
+        "currency": {
+          "name": "Currency",
+          "description": "Only without account."
+        },
+        "interval": {
+          "name": "Interval"
+        },
+        "start_date": {
+          "name": "First due date"
+        },
+        "entry_type": {
+          "name": "Type"
+        },
+        "category": {
+          "name": "Category"
+        },
+        "reminder_days": {
+          "name": "Reminder (days before)"
+        },
+        "reminders": {
+          "name": "Send reminders"
+        },
+        "auto_advance": {
+          "name": "Paid automatically"
+        },
+        "notes": {
+          "name": "Notes"
+        }
+      }
+    },
+    "mark_paid": {
+      "name": "Mark as paid",
+      "description": "Books the payment and advances the due date.",
+      "fields": {
+        "subscription": {
+          "name": "Entry",
+          "description": "Name or id."
+        }
+      }
+    },
+    "get_transactions": {
+      "name": "Get bookings",
+      "description": "Returns bookings of a period (default: current month).",
+      "fields": {
+        "start": {
+          "name": "From"
+        },
+        "end": {
+          "name": "To"
+        },
+        "source": {
+          "name": "Account or card"
+        },
+        "bank": {
+          "name": "Bank"
+        }
       }
     }
   }

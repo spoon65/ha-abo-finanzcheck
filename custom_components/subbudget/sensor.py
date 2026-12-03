@@ -12,10 +12,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import SubBudgetConfigEntry
-from .const import CURRENCIES, CURRENCY_CHF, CURRENCY_THB, DUE_SOON_DAYS
+from .const import (
+    CURRENCIES,
+    CURRENCY_CHF,
+    CURRENCY_THB,
+    DUE_SOON_DAYS,
+    MAX_LISTED_TRANSACTIONS,
+    TYPE_EXPENSE,
+    TYPE_INCOME,
+)
 from .entity import ACCOUNT_TOTAL, SubBudgetEntity
 from .manager import SubBudgetManager
-from .models import Subscription
+from .models import Account, Bank, Card, Subscription
 
 
 async def async_setup_entry(
@@ -28,6 +36,8 @@ async def async_setup_entry(
         ExchangeRateSensor(manager),
         UpcomingPaymentSensor(manager),
         DueSoonSensor(manager),
+        NetWorthSensor(manager),
+        TransactionsSensor(manager),
     ]
     for account in [*CURRENCIES, ACCOUNT_TOTAL]:
         for key in METRICS:
@@ -37,6 +47,12 @@ async def async_setup_entry(
             entities.append(MoneySensor(manager, account, "budget_remaining"))
             entities.append(BudgetUsedSensor(manager, account))
     async_add_entities(entities)
+    for bid, bank in manager.banks.items():
+        async_add_entities([BankBalanceSensor(manager, bank)], config_subentry_id=bid)
+    for aid, acc in manager.accounts.items():
+        async_add_entities([AccountBalanceSensor(manager, acc)], config_subentry_id=aid)
+    for cid, card in manager.cards.items():
+        async_add_entities([CardSpentSensor(manager, card)], config_subentry_id=cid)
     for sid, sub in manager.subscriptions.items():
         async_add_entities(
             [
@@ -119,7 +135,7 @@ class ExchangeRateSensor(SubBudgetEntity, SensorEntity):
         rate = self.manager.rate
         return {
             "chf_per_thb": round(1 / rate, 6) if rate else None,
-            "source": "manual" if self.manager.entry.options.get("manual_rate") else "ECB (frankfurter.dev)",
+            "source": self.manager.rate_source,
             "last_update_success": self.manager.coordinator.last_update_success,
         }
 
@@ -305,3 +321,167 @@ class BudgetUsedSensor(SubBudgetEntity, SensorEntity):
             return None
         spent = m.period_total(self.account, False, *month_bounds(m.today()), self.account)
         return None if spent is None else round(spent / budget * 100, 1)
+
+
+# ------------------------------------------------------- accounts & bookings
+def _tx_list(m: SubBudgetManager, txs) -> list[dict[str, Any]]:
+    return [m.transaction_info(t) for t in txs[:MAX_LISTED_TRANSACTIONS]]
+
+
+class AccountBalanceSensor(SubBudgetEntity, SensorEntity):
+    """Current balance of one bank account (own currency)."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:bank"
+    _unrecorded_attributes = frozenset({"transactions"})
+
+    def __init__(self, manager: SubBudgetManager, account: Account) -> None:
+        super().__init__(manager, "balance", obj=account)
+        self._acc = account
+        self._attr_native_unit_of_measurement = account.currency
+
+    @property
+    def native_value(self) -> float:
+        return self.manager.balance(self._acc.id)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        m = self.manager
+        acc = self._acc
+        start, end = month_bounds(m.today())
+        other = CURRENCY_THB if acc.currency == CURRENCY_CHF else CURRENCY_CHF
+        bank = m.banks.get(acc.bank_id)
+        return {
+            "account_id": acc.id,
+            "bank": bank.name if bank else None,
+            "bank_id": acc.bank_id,
+            "currency": acc.currency,
+            "opening_balance": acc.opening_balance,
+            f"balance_{other.lower()}": _r(m.convert(m.balance(acc.id), acc.currency, other)),
+            "income_this_month": m.sum_between(start, end, TYPE_INCOME, account_id=acc.id),
+            "expenses_this_month": m.sum_between(start, end, TYPE_EXPENSE, account_id=acc.id),
+            "cards": [c.name for c in m.cards.values() if c.account_id == acc.id],
+            "transactions": _tx_list(m, m.transactions_between(start, end, account_id=acc.id)),
+        }
+
+
+class CardSpentSensor(SubBudgetEntity, SensorEntity):
+    """Spending on a credit card in the current calendar month."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:credit-card-outline"
+    _unrecorded_attributes = frozenset({"transactions"})
+
+    def __init__(self, manager: SubBudgetManager, card: Card) -> None:
+        super().__init__(manager, "card_spent_this_month", obj=card)
+        self._card = card
+        self._attr_native_unit_of_measurement = manager.source_currency(card.id)
+
+    @property
+    def native_value(self) -> float:
+        start, end = month_bounds(self.manager.today())
+        spent = self.manager.sum_between(start, end, TYPE_EXPENSE, card_id=self._card.id)
+        refunds = self.manager.sum_between(start, end, TYPE_INCOME, card_id=self._card.id)
+        return round(spent - refunds, 2)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        m = self.manager
+        card = self._card
+        start, end = month_bounds(m.today())
+        limit = card.credit_limit
+        return {
+            "card_id": card.id,
+            "account": m.source_label(card.account_id),
+            "account_id": card.account_id,
+            "bank_id": m.accounts[card.account_id].bank_id if card.account_id in m.accounts else None,
+            "credit_limit": limit,
+            "available": round(limit - self.native_value, 2) if limit else None,
+            "transactions": _tx_list(m, m.transactions_between(start, end, card_id=card.id)),
+        }
+
+
+class BankBalanceSensor(SubBudgetEntity, SensorEntity):
+    """All accounts of a bank, converted to the main currency."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:bank-outline"
+
+    def __init__(self, manager: SubBudgetManager, bank: Bank) -> None:
+        super().__init__(manager, "bank_balance", obj=bank)
+        self._bank = bank
+        self._attr_native_unit_of_measurement = manager.base_currency
+
+    @property
+    def native_value(self) -> float | None:
+        return self.manager.net_worth(self.manager.base_currency, self._bank.id)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        m = self.manager
+        by_cur = m.balances_by_currency(self._bank.id)
+        return {
+            "bank_id": self._bank.id,
+            "chf": by_cur[CURRENCY_CHF],
+            "thb": by_cur[CURRENCY_THB],
+            "accounts": [
+                {"name": a.name, "currency": a.currency, "balance": m.balance(a.id)}
+                for a in m.accounts.values()
+                if a.bank_id == self._bank.id
+            ],
+        }
+
+
+class NetWorthSensor(SubBudgetEntity, SensorEntity):
+    """Sum of all account balances, converted to the main currency."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:cash-multiple"
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "net_worth")
+        self._attr_native_unit_of_measurement = manager.base_currency
+
+    @property
+    def native_value(self) -> float | None:
+        return self.manager.net_worth(self.manager.base_currency)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        m = self.manager
+        by_cur = m.balances_by_currency()
+        return {
+            "chf": by_cur[CURRENCY_CHF],
+            "thb": by_cur[CURRENCY_THB],
+            "total_chf": m.net_worth(CURRENCY_CHF),
+            "total_thb": m.net_worth(CURRENCY_THB),
+            "rate": m.rate,
+        }
+
+
+class TransactionsSensor(SubBudgetEntity, SensorEntity):
+    """Bookings of the current calendar month (state = count)."""
+
+    _attr_icon = "mdi:format-list-bulleted"
+    _unrecorded_attributes = frozenset({"transactions"})
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "transactions_this_month")
+
+    @property
+    def native_value(self) -> int:
+        start, end = month_bounds(self.manager.today())
+        return len(self.manager.transactions_between(start, end))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        m = self.manager
+        start, end = month_bounds(m.today())
+        return {
+            "month": start.strftime("%Y-%m"),
+            "transactions": _tx_list(m, m.transactions_between(start, end)),
+        }

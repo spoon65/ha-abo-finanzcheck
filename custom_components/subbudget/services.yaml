@@ -1,0 +1,170 @@
+add_transaction:
+  fields:
+    source:
+      required: true
+      example: "UBS / Privatkonto"
+      selector:
+        text:
+    amount:
+      required: true
+      example: 42.5
+      selector:
+        number:
+          min: 0.01
+          step: 0.01
+          mode: box
+    entry_type:
+      default: expense
+      selector:
+        select:
+          translation_key: entry_type
+          options: [expense, income]
+    category:
+      default: other
+      selector:
+        select:
+          translation_key: category
+          options: [housing, utilities, telecom, insurance, mobility, health, food, streaming, software, loans, taxes, education, savings, other, salary, side_income, rental_income, pension, investment, other_income, transfer, adjustment]
+    description:
+      selector:
+        text:
+    date:
+      selector:
+        date:
+    currency:
+      selector:
+        select:
+          options: [CHF, THB]
+delete_transaction:
+  fields:
+    transaction_id:
+      required: true
+      selector:
+        text:
+add_transfer:
+  fields:
+    from_account:
+      required: true
+      selector:
+        text:
+    to_account:
+      required: true
+      selector:
+        text:
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0.01
+          step: 0.01
+          mode: box
+    amount_received:
+      selector:
+        number:
+          min: 0.01
+          step: 0.01
+          mode: box
+    date:
+      selector:
+        date:
+    description:
+      selector:
+        text:
+set_balance:
+  fields:
+    account:
+      required: true
+      selector:
+        text:
+    balance:
+      required: true
+      selector:
+        number:
+          step: 0.01
+          mode: box
+    date:
+      selector:
+        date:
+add_subscription:
+  fields:
+    name:
+      required: true
+      example: Netflix
+      selector:
+        text:
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0.01
+          step: 0.01
+          mode: box
+    source:
+      selector:
+        text:
+    currency:
+      default: CHF
+      selector:
+        select:
+          options: [CHF, THB]
+    interval:
+      default: monthly
+      selector:
+        select:
+          translation_key: interval
+          options: [weekly, biweekly, monthly, quarterly, semiannual, yearly]
+    start_date:
+      required: true
+      selector:
+        date:
+    entry_type:
+      default: expense
+      selector:
+        select:
+          translation_key: entry_type
+          options: [expense, income]
+    category:
+      default: other
+      selector:
+        select:
+          translation_key: category
+          options: [housing, utilities, telecom, insurance, mobility, health, food, streaming, software, loans, taxes, education, savings, other, salary, side_income, rental_income, pension, investment, other_income]
+    reminder_days:
+      default: 3
+      selector:
+        number:
+          min: 0
+          max: 60
+          mode: box
+    reminders:
+      default: true
+      selector:
+        boolean:
+    auto_advance:
+      default: true
+      selector:
+        boolean:
+    notes:
+      selector:
+        text:
+          multiline: true
+mark_paid:
+  fields:
+    subscription:
+      required: true
+      selector:
+        text:
+get_transactions:
+  fields:
+    start:
+      selector:
+        date:
+    end:
+      selector:
+        date:
+    source:
+      selector:
+        text:
+    bank:
+      selector:
+        text:
