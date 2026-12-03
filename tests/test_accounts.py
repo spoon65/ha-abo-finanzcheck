@@ -674,3 +674,49 @@ async def test_reminders_to_ntfy(hass: HomeAssistant, aioclient_mock: AiohttpCli
     await call("button", "press", {"entity_id": "button.subbudget_save_change"})
     sub = next(s for s in entry.runtime_data.subscriptions.values() if s.name == "Netflix")
     assert not sub.reminders
+
+
+async def test_booking_list_filter(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    """Booking list can be narrowed to one account (incl. its cards); corrections are marked, not summed."""
+    freezer.move_to("2026-12-03 08:00:00+00:00")
+    await hass.config.async_set_time_zone("UTC")
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    async def call(domain, service, data):
+        await hass.services.async_call(domain, service, data, blocking=True)
+        await hass.async_block_till_done()
+
+    await call(DOMAIN, "add_transaction", {"source": "acc_ubs", "amount": 20, "description": "Coop"})
+    await call(DOMAIN, "add_transaction", {"source": "card_visa", "amount": 10, "description": "Kino"})
+    await call(DOMAIN, "add_transaction", {"source": "acc_kb", "amount": 500, "description": "7-Eleven"})
+    await call(DOMAIN, "add_transaction", {"source": "acc_ubs", "amount": 9000, "entry_type": "income", "category": "other"})
+    await call(DOMAIN, "set_balance", {"account": "sensor.kbank_privatkonto_balance", "balance": 30000})
+
+    lst, flt = "sensor.subbudget_bookings", "select.subbudget_booking_list_account"
+    txs = hass.states.get(lst).attributes["transactions"]
+    assert len(txs) == 5
+    assert {t["kind"] for t in txs} == {"booking", "adjustment"}
+    assert any(t["text"] == "Sonstige Einnahmen" for t in txs)
+
+    opts = hass.states.get(flt).attributes["options"]
+    assert opts[0] == "Alle Konten & Karten" and hass.states.get(flt).state == opts[0]
+    ubs = next(o for o in opts if o.startswith("UBS"))
+    await call("select", "select_option", {"entity_id": flt, "option": ubs})
+    txs = hass.states.get(lst).attributes["transactions"]
+    assert sorted(t["text"] for t in txs) == ["Coop", "Kino", "Sonstige Einnahmen"]
+    assert hass.states.get(lst).state == "3"
+    # the edit list follows the filter
+    bopts = hass.states.get("select.subbudget_edit_booking").attributes["options"]
+    assert not any("7-Eleven" in o for o in bopts) and any("Kino" in o for o in bopts)
+
+    await call("select", "select_option", {"entity_id": flt, "option": "Alle Konten & Karten"})
+    assert hass.states.get(lst).state == "5"
+
+    from custom_components.subbudget.dashboard import build_dashboard
+    cfg = json.dumps(build_dashboard(hass, entry.runtime_data), ensure_ascii=False)
+    assert "select.subbudget_booking_list_account" in cfg and "Einnahmen" in cfg and "Saldo-Korrektur" in cfg
+    assert "test_notification" not in cfg

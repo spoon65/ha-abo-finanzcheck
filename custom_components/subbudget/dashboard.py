@@ -254,22 +254,33 @@ def _month_heading(entity_id: str) -> str:
 
 
 def _tx_table(entity_id: str, empty: str = "Keine Buchungen.") -> str:
-    """Full-width HTML table of the ``transactions`` attribute of a sensor, with totals per currency."""
+    """Full-width HTML table of the ``transactions`` attribute of a sensor.
+
+    Totals per currency count real bookings only (expenses and income separately);
+    balance corrections (⚙️) and own transfers (↔️) are listed but left out.
+    """
     num = "{{ '{:,.2f}'.format(@X) | replace(',', \"'\") }}"
+    sel = "txs | selectattr('currency', 'eq', cur) | selectattr('kind', 'eq', 'booking') | map(attribute='signed_amount')"
     return (
         f"{{% set txs = state_attr('{entity_id}', 'transactions') or [] %}}"
+        "{% set mark = {'adjustment': '⚙️ ', 'transfer': '↔️ '} %}"
         '{% if txs %}<table width="100%"><tr><th align="left">Datum</th><th align="left">Text</th>'
         '<th align="left">Konto / Karte</th><th align="right">Betrag</th><th align="left"></th></tr>'
         "{% for t in txs | sort(attribute='date', reverse=true) %}"
         "<tr><td>{{ t.date[8:10] }}.{{ t.date[5:7] }}.{{ t.date[:4] }}</td>"
-        "<td>{{ t.get('text') or t.get('description') or t.category }}</td>"
+        "<td>{{ mark.get(t.get('kind'), '') }}{{ t.get('text') or t.get('description') or t.category }}</td>"
         "<td>{{ t.get('via') or t.get('card') or t.get('account') or '–' }}</td>"
         '<td align="right">' + num.replace("@X", "t.signed_amount") + "</td><td>{{ t.currency }}</td></tr>{% endfor %}"
         "{% for cur in txs | map(attribute='currency') | unique | sort %}"
-        "<tr><td><b>{{ 'Total' if loop.first }}</b></td><td></td><td></td>"
-        '<td align="right"><b>'
-        + num.replace("@X", "txs | selectattr('currency', 'eq', cur) | sum(attribute='signed_amount')")
-        + "</b></td><td><b>{{ cur }}</b></td></tr>{% endfor %}</table>"
+        f"{{% set vals = {sel} | list %}}"
+        "{% set out = vals | select('lt', 0) | sum %}{% set inc = vals | select('gt', 0) | sum %}"
+        "{% if out %}<tr><td><b>Ausgaben</b></td><td></td><td></td>"
+        '<td align="right"><b>' + num.replace("@X", "out") + "</b></td><td><b>{{ cur }}</b></td></tr>{% endif %}"
+        "{% if inc %}<tr><td><b>Einnahmen</b></td><td></td><td></td>"
+        '<td align="right"><b>' + num.replace("@X", "inc") + "</b></td><td><b>{{ cur }}</b></td></tr>{% endif %}"
+        "{% endfor %}</table>"
+        "{% if txs | rejectattr('kind', 'eq', 'booking') | list %}\n\n"
+        "⚙️ Saldo-Korrektur · ↔️ Überweisung zwischen eigenen Konten: in der Liste, aber nicht in den Summen.{% endif %}"
         f"{{% else %}}{empty}{{% endif %}}"
     )
 
@@ -435,7 +446,10 @@ def build_dashboard(
                 _section(
                     [
                         {"type": "heading", "heading": "📒 Buchungen"},
-                        _entities(None, [_row(ids.hub("select", "booking_month"), "Monat")]),
+                        _entities(None, [
+                            _row(ids.hub("select", "booking_month"), "Monat"),
+                            _row(ids.hub("select", "booking_filter"), "Konto / Karte"),
+                        ]),
                         # Plain markdown here: flex-table-card showed "Configuration error" in this tab.
                         {"type": "markdown", "content": _tx_table(tx_sensor)},
                     ],
@@ -474,11 +488,10 @@ def build_dashboard(
                             "🔔 Erinnerungen",
                             [
                                 {"type": "section", "label": f"Push an: {notify_label}"},
-                                _press(ids.hub("button", "test_notify"), "Testnachricht senden", "Senden", "mdi:bell-ring"),
                                 _press(ids.hub("button", "check_reminders"), "Fällige jetzt prüfen", "Prüfen", "mdi:bell-check"),
                                 {"type": "section", "label": "Wie viele Tage vorher: pro Posten rechts unter Bearbeiten (0 = keine Erinnerung). Erinnert wird zusätzlich am Fälligkeitstag und solange überfällig."},
                             ]
-                            if ids.hub("button", "test_notify") else [],
+                            if ids.hub("button", "check_reminders") else [],
                         ),
                     ] if c],
                 },

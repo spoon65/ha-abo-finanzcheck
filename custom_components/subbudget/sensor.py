@@ -532,15 +532,16 @@ class TransactionsSensor(SubBudgetEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        return len(self.manager.transactions_between(*self.manager.view_bounds()))
+        return len(self.manager.view_transactions())
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         m = self.manager
-        start, end = m.view_bounds()
-        txs = m.transactions_between(start, end)
+        start, _ = m.view_bounds()
+        txs = m.view_transactions()
         return {
             "month": start.strftime("%Y-%m"),
+            "filter": m.source_label(m.view_source) if m.view_source else None,
             "transactions": _tx_list(m, txs),
             "last_saved": m.last_saved,
         }

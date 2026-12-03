@@ -22,6 +22,7 @@ from .entity import SubBudgetEntity
 from .manager import SubBudgetManager
 
 MONTH_CURRENT = "current"
+SOURCE_ALL = "Alle Konten & Karten"
 
 
 async def async_setup_entry(
@@ -43,6 +44,7 @@ async def async_setup_entry(
                 lambda: EXPENSE_CATEGORIES, EXPENSE_CATEGORIES[0], "mdi:shape-outline",
             ),
             MonthSelect(m),
+            ListSourceSelect(m),
             EditSelect(m, "edit_target", "sub"),
             EditSelect(m, "edit_booking", "tx"),
         ]
@@ -131,6 +133,31 @@ class MonthSelect(SubBudgetEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         self.manager.view_month = None if option == MONTH_CURRENT else option
+        self.manager.signal()
+
+
+class ListSourceSelect(SubBudgetEntity, SelectEntity):
+    """Which account or card the booking list shows (default: all)."""
+
+    _attr_icon = "mdi:filter-variant"
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "booking_filter")
+
+    def _labels(self) -> dict[str, str]:
+        m = self.manager
+        return {sid: m.source_label(sid) or sid for sid in [*m.accounts, *m.cards]}
+
+    @property
+    def options(self) -> list[str]:
+        return [SOURCE_ALL, *self._labels().values()]
+
+    @property
+    def current_option(self) -> str:
+        return self._labels().get(self.manager.view_source or "", SOURCE_ALL)
+
+    async def async_select_option(self, option: str) -> None:
+        self.manager.view_source = next((sid for sid, lbl in self._labels().items() if lbl == option), None)
         self.manager.signal()
 
 

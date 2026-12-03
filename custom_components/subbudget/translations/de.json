@@ -492,6 +492,9 @@
       },
       "edit_booking": {
         "name": "Buchung bearbeiten"
+      },
+      "booking_filter": {
+        "name": "Buchungsliste Konto"
       }
     },
     "text": {

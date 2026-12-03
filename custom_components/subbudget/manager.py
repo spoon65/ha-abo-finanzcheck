@@ -123,6 +123,7 @@ class SubBudgetManager:
         # Dashboard input form (not persisted) and the month shown in the booking list
         self.draft: dict[str, Any] = {}
         self.view_month: str | None = None  # "YYYY-MM", None = current month
+        self.view_source: str | None = None  # account/card id, None = all
 
     # ---------------------------------------------------------------- storage
     async def async_load(self) -> None:
@@ -397,7 +398,10 @@ class SubBudgetManager:
         if t.original_currency:
             info["original"] = f"{t.original_amount:,.2f} {t.original_currency}"
         # Ready-to-show columns for table cards.
-        text = t.description or CATEGORY_LABELS_DE.get(t.category, t.category)
+        category = "other_income" if t.category == "other" and t.entry_type == TYPE_INCOME else t.category
+        text = t.description or CATEGORY_LABELS_DE.get(category, category)
+        # "booking" counts in totals; corrections and own transfers only move money around
+        info["kind"] = "adjustment" if t.category == "adjustment" else "transfer" if t.transfer_id else "booking"
         info["text"] = f"{text} ({info['original']})" if "original" in info else text
         info["via"] = info["card"] or info["account"] or "–"
         if t.subscription_id:
@@ -1287,6 +1291,16 @@ class SubBudgetManager:
         nxt = (start + timedelta(days=32)).replace(day=1)
         return start, nxt - timedelta(days=1)
 
+    def view_transactions(self) -> list[Transaction]:
+        """Bookings of the booking list: picked month and (optionally) account or card, newest first."""
+        src = self.view_source
+        if src not in self.accounts and src not in self.cards:
+            src = None
+        return [
+            t for t in self.transactions_between(*self.view_bounds())
+            if src is None or t.card_id == src or self.effective_account(t) == src
+        ]
+
     def booking_months(self) -> list[str]:
         """Months with bookings, newest first, excluding the current one."""
         current = self.today().strftime("%Y-%m")
@@ -1316,8 +1330,7 @@ class SubBudgetManager:
 
     def _tx_choices(self) -> dict[str, str]:
         choices: dict[str, str] = {}
-        start, end = self.view_bounds()
-        txs = [t for t in self.transactions if start <= t.date <= end and t.category != "adjustment"]
+        txs = [t for t in self.view_transactions() if t.category != "adjustment"]
         for t in sorted(txs, key=lambda t: (t.date, t.id), reverse=True)[:60]:
             text = t.description or CATEGORY_LABELS_DE.get(t.category, t.category)
             label = f"📒 {t.date:%d.%m.} {text} · {fmt_money(t.amount)} {t.currency}"

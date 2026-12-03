@@ -492,6 +492,9 @@
       },
       "edit_booking": {
         "name": "Edit booking"
+      },
+      "booking_filter": {
+        "name": "Booking list account"
       }
     },
     "text": {
