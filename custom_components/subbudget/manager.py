@@ -98,6 +98,8 @@ class SubBudgetManager:
         self.banks: dict[str, Bank] = {}
         self.accounts: dict[str, Account] = {}
         self.cards: dict[str, Card] = {}
+        # Device registry ids of parent devices (hub, banks, accounts) by identifier
+        self.device_ids: dict[str, str] = {}
         self.transactions: list[Transaction] = []
 
     # ---------------------------------------------------------------- storage

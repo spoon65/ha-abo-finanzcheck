@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
@@ -60,7 +61,7 @@ class SubBudgetEntity(Entity):
                     + (f" · {label}" if (label := manager.source_label(sub.payment_source)) else "")
                 ),
                 entry_type=DeviceEntryType.SERVICE,
-                via_device=(DOMAIN, entry_id),
+                via_device_id=manager.device_ids.get(entry_id),
             )
         elif account:
             name = "Gesamt" if account == ACCOUNT_TOTAL else f"Konto {account}"
@@ -70,7 +71,7 @@ class SubBudgetEntity(Entity):
                 manufacturer="SubBudget",
                 model="Budget",
                 entry_type=DeviceEntryType.SERVICE,
-                via_device=(DOMAIN, entry_id),
+                via_device_id=manager.device_ids.get(entry_id),
             )
         else:
             self._attr_device_info = DeviceInfo(
@@ -104,7 +105,7 @@ def device_info(manager: SubBudgetManager, obj: Bank | Account | Card) -> Device
             manufacturer="SubBudget",
             model="Bank",
             entry_type=DeviceEntryType.SERVICE,
-            via_device=(DOMAIN, entry_id),
+            via_device_id=manager.device_ids.get(entry_id),
         )
     if isinstance(obj, Account):
         bank = manager.banks.get(obj.bank_id)
@@ -115,7 +116,7 @@ def device_info(manager: SubBudgetManager, obj: Bank | Account | Card) -> Device
             manufacturer=bank.name if bank else "SubBudget",
             model=f"Konto ({obj.currency})",
             entry_type=DeviceEntryType.SERVICE,
-            via_device=(DOMAIN, obj.bank_id if bank else entry_id),
+            via_device_id=manager.device_ids.get(obj.bank_id if bank else entry_id),
         )
     parent = obj.account_id if obj.account_id in manager.accounts else entry_id
     return DeviceInfo(
@@ -124,5 +125,48 @@ def device_info(manager: SubBudgetManager, obj: Bank | Account | Card) -> Device
         manufacturer="SubBudget",
         model="Kreditkarte",
         entry_type=DeviceEntryType.SERVICE,
-        via_device=(DOMAIN, parent),
+        via_device_id=manager.device_ids.get(parent),
     )
+
+
+def async_register_parent_devices(manager: SubBudgetManager) -> None:
+    """Register hub, banks and accounts before the platforms set up.
+
+    Child devices link to their parent by device id (via_device_id), so each
+    parent has to be in the device registry first: hub -> bank -> account.
+    """
+    registry = dr.async_get(manager.hass)
+    entry_id = manager.entry.entry_id
+    ids = manager.device_ids
+    ids.clear()
+    ids[entry_id] = registry.async_get_or_create(
+        config_entry_id=entry_id,
+        identifiers={(DOMAIN, entry_id)},
+        name="SubBudget",
+        manufacturer="SubBudget",
+        model="Übersicht",
+        entry_type=DeviceEntryType.SERVICE,
+    ).id
+    for bank in manager.banks.values():
+        ids[bank.id] = registry.async_get_or_create(
+            config_entry_id=entry_id,
+            config_subentry_id=bank.id,
+            identifiers={(DOMAIN, bank.id)},
+            name=bank.name,
+            manufacturer="SubBudget",
+            model="Bank",
+            entry_type=DeviceEntryType.SERVICE,
+            via_device_id=ids[entry_id],
+        ).id
+    for account in manager.accounts.values():
+        bank = manager.banks.get(account.bank_id)
+        ids[account.id] = registry.async_get_or_create(
+            config_entry_id=entry_id,
+            config_subentry_id=account.id,
+            identifiers={(DOMAIN, account.id)},
+            name=f"{bank.name} {account.name}" if bank else account.name,
+            manufacturer=bank.name if bank else "SubBudget",
+            model=f"Konto ({account.currency})",
+            entry_type=DeviceEntryType.SERVICE,
+            via_device_id=ids[account.bank_id if bank else entry_id],
+        ).id

@@ -11,6 +11,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_REMINDER_TIME, DEFAULT_REMINDER_TIME, DOMAIN, STORAGE_VERSION
+from .entity import async_register_parent_devices
 from .manager import SubBudgetManager, RateCoordinator
 from .services import async_setup_services
 
@@ -40,6 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SubBudgetConfigEntry) ->
     # Don't block setup if the rate API is down; conversions fall back to the last rate.
     await manager.coordinator.async_refresh()
 
+    async_register_parent_devices(manager)
     entry.runtime_data = manager
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
