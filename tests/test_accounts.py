@@ -414,16 +414,18 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
     from homeassistant.helpers.template import Template
     view = next(v for v in dash["views"] if v["path"] == "fixkosten")
-    out = {
-        (sec["cards"][0].get("heading") or sec["cards"][0]["content"].rsplit(" ", 1)[-1], c["title"]): Template(c["content"], hass).async_render(strict=True)
-        for sec in view["sections"] for c in sec["cards"] if c["type"] == "markdown" and c.get("title")
-    }
-    thb_year, thb_month = out[("THB", "📆 Jährlich")], out[("THB", "🔁 Monatlich")]
-    assert "Krankenkasse" in thb_year and "Okt" in thb_year and "Versicherung CH" not in thb_year
-    assert "Haushalt" in thb_month and "Fern" in thb_month
-    chf_month = out[("CHF", "🔁 Monatlich")]
-    assert "Netflix" not in chf_month and "Abos (1, Ø pro Monat) | 20.00" in chf_month, chf_month
-    assert "70'000.00" in out[("🌍 Gesamt", "Umgerechnet")]
+    md = [
+        Template(c["content"], hass).async_render(strict=True)
+        for sec in view["sections"] for c in sec["cards"] if c["type"] == "markdown"
+    ]
+    overview_md = next(m for m in md if "Gesamt in CHF" in m)
+    chf_list = next(m for m in md if "Netflix" in m)
+    thb_list = next(m for m in md if "Krankenkasse" in m)
+    print(overview_md, chf_list, thb_list, sep="\n----\n")
+    assert "70'000.00" in overview_md and "Fern" in overview_md
+    assert "📺 Netflix" in chf_list and "monatlich" in chf_list and "Krankenkasse" not in chf_list
+    assert "→ Fern" in thb_list and "| ✅ |" in thb_list and "**Total**" in thb_list
+    assert "Posten bearbeiten" in json.dumps(view)
     assert st.attributes["abos"] == {"CHF": {"count": 1, "per_month": 20.0, "planned_month": 20.0, "status": "open"}}
     # rows for table cards; subscriptions folded into one "Abos" line
     assert [r["name"] for r in st.attributes["chf_monthly"]] == ["Abos (1, Ø pro Monat)"]
@@ -435,7 +437,7 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     )
     text = json.dumps(dash)
     assert "custom:flex-table-card" in text and "custom:mushroom-template-card" in text
-    assert '"data": "thb_yearly.name"' in text and '"data": "transactions.text"' in text
+    assert '"data": "transactions.text"' in text
     overview = dash["views"][0]["cards"][0]
     tpl = overview["cards"][1]["cards"][1]
     out = Template(tpl["primary"], hass).async_render({"entity": tpl["entity"]}, strict=True)

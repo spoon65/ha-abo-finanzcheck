@@ -14,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import slugify
 
 from .export import FLAGS_URL
-from .const import CURRENCIES, DOMAIN
+from .const import CURRENCIES, DOMAIN, INTERVAL_LABELS_DE
 from .entity import ACCOUNT_TOTAL
 from .manager import SubBudgetManager
 
@@ -60,6 +60,27 @@ def _press(
     if confirm:
         action["confirmation"] = {"text": confirm}
     return {"type": "button", "name": name, "icon": icon, "action_name": label, "tap_action": action}
+
+
+def _edit_card(ids: Any, title: str) -> dict[str, Any] | None:
+    """Pick a subscription/booking, change the fields, save or delete."""
+    return _entities(
+        title,
+        [
+            _row(ids.hub("select", "edit_target"), "Auswählen"),
+            _row(ids.hub("number", "form_amount"), "Betrag"),
+            _row(ids.hub("text", "form_description"), "Name / Beschreibung"),
+            _row(ids.hub("date", "form_date"), "Nächste Fälligkeit / Datum"),
+            _row(ids.hub("select", "form_interval"), "Intervall"),
+            _row(ids.hub("select", "form_source"), "Konto / Karte"),
+            _row(ids.hub("select", "form_category"), "Kategorie"),
+            _press(ids.hub("button", "save_edit"), "Änderung speichern", "Speichern", "mdi:content-save-edit"),
+            _press(
+                ids.hub("button", "delete_edit"), "Löschen", "Löschen", "mdi:delete",
+                "Den gewählten Eintrag wirklich löschen?",
+            ),
+        ],
+    )
 
 
 _NUM_JS = "Number(x).toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2})"
@@ -424,33 +445,28 @@ def build_dashboard(
             "type": "sections",
             "max_columns": 3,
             "sections": [
+                # Row 1: everything at a glance (wide) + editing (narrow)
+                {
+                    "type": "grid",
+                    "column_span": 2,
+                    "cards": [{"type": "markdown", "title": "📆 Fixkosten im Überblick", "content": _fixed_overview(fixed)}],
+                },
+                _section([
+                    _edit_card(ids, "✏️ Posten bearbeiten"),
+                    {"type": "markdown", "content": saved_md} if saved_md else None,
+                ]),
+                # Then one full-width list per currency
                 *(
                     {
                         "type": "grid",
+                        "column_span": 3,
                         "cards": [
                             _cur_heading(cur),
-                            *(
-                                (_flex_fixed(fixed, cur, "yearly", "📆 Jährlich"), _flex_fixed(fixed, cur, "monthly", "🔁 Monatlich"))
-                                if enhanced
-                                else (
-                                    {"type": "markdown", "title": "📆 Jährlich", "content": _fixed_table(fixed, "yearly", cur)},
-                                    {"type": "markdown", "title": "🔁 Monatlich", "content": _fixed_table(fixed, "monthly", cur)},
-                                )
-                            ),
-                            _flex_abos(fixed, cur) if enhanced
-                            else {"type": "markdown", "title": "📺 Abos einzeln", "content": _abo_table(fixed, cur)},
-                            {"type": "markdown", "title": f"Σ {cur}", "content": _fixed_summary(fixed, cur)},
+                            {"type": "markdown", "content": _fixed_list(fixed, cur)},
                         ],
                     }
                     for cur in CURRENCIES
                 ),
-                {
-                    "type": "grid",
-                    "cards": [
-                        {"type": "heading", "heading": "🌍 Gesamt"},
-                        {"type": "markdown", "title": "Umgerechnet", "content": _fixed_total(fixed)},
-                    ],
-                },
             ],
         }
         if fixed
@@ -525,7 +541,8 @@ def build_dashboard(
 
 _FMT = "{{% macro f(x) %}}{{{{ '{{:,.2f}}'.format(x or 0) | replace(',', \"'\") }}}}{{% endmacro %}}"
 _MONTHS = "['', 'Jan', 'Feb', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug', 'Sept', 'Okt', 'Nov', 'Dez']"
-_STATUS = "{'paid': '✅', 'open': '⏳', 'overdue': '⚠️', 'none': '–'}"
+_STATUS = "{'paid': '✅', 'open': '⏳', 'overdue': '⚠️', 'none': '📅'}"
+_INTERVALS = str(INTERVAL_LABELS_DE)
 
 
 def _fixed_table(entity_id: str, group: str, currency: str) -> str:
@@ -559,6 +576,48 @@ def _fixed_table(entity_id: str, group: str, currency: str) -> str:
         + abo_row
         + "{% else %}Keine Posten.{% endif %}"
     )
+
+
+def _fixed_overview(entity_id: str) -> str:
+    """Totals of both currencies side by side, plus everything converted and the payees."""
+    return (
+        _FMT.format()
+        + f"{{% set t = state_attr('{entity_id}', 'totals') or {{}} %}}"
+        f"{{% set c = state_attr('{entity_id}', 'converted') or {{}} %}}"
+        f"{{% set py = state_attr('{entity_id}', 'payees') or {{}} %}}"
+        "{% set a, b = t.get('CHF') or {}, t.get('THB') or {} %}"
+        "{% if a or b %}| | @CH CHF | @TH THB | Gesamt in CHF |\n|:--|--:|--:|--:|\n"
+        "| 🔁 Monatlich fix | {{ f(a.monthly) }} | {{ f(b.monthly) }} | |\n"
+        "| 📆 Jahresposten (pro Jahr) | {{ f(a.yearly) }} | {{ f(b.yearly) }} | |\n"
+        "| **Pro Monat** (Jahresposten umgelegt) | **{{ f(a.per_month) }}** | **{{ f(b.per_month) }}** | "
+        "**{{ f((c.get('CHF') or {}).get('per_month')) }}** |\n"
+        "| **Pro Jahr** | **{{ f(a.per_year) }}** | **{{ f(b.per_year) }}** | **{{ f((c.get('CHF') or {}).get('per_year')) }}** |\n"
+        "| ✅ Diesen Monat bezahlt | {{ f(a.paid_month) }} / {{ f(a.planned_month) }} | "
+        "{{ f(b.paid_month) }} / {{ f(b.planned_month) }} | |\n"
+        "{% if py %}\n**Empfänger** (pro Monat, Jahresposten umgelegt): "
+        "{% for name, v in py.items() %}{{ name }} {% for cur, val in v.items() if val %}{{ f(val) }} {{ cur }}"
+        "{% if not loop.last %} + {% endif %}{% endfor %}{% if not loop.last %} · {% endif %}{% endfor %}\n{% endif %}"
+        "{% else %}Noch keine Fixkosten erfasst.{% endif %}"
+        "\n\nÄndern oder löschen: rechts bei **Posten bearbeiten** auswählen."
+    ).replace("@CH", _flag("CHF")).replace("@TH", _flag("THB"))
+
+
+def _fixed_list(entity_id: str, currency: str) -> str:
+    """All fixed costs of one currency in one wide table, next due first."""
+    return (
+        _FMT.format()
+        + f"{{% set st = {_STATUS} %}}"
+        f"{{% set items = (state_attr('{entity_id}', 'items') or []) | selectattr('currency', 'eq', '{currency}')"
+        " | sort(attribute='next_due') | list %}"
+        "{% if items %}| Fällig | Posten | Intervall | Betrag | Ø / Monat | An / von | |\n"
+        "|:--|:--|:--|--:|--:|:--|:-:|\n"
+        "{% for i in items %}{% set d = i.next_due %}"
+        "| {{ d[8:10] }}.{{ d[5:7] }}.{{ d[:4] }} | {{ '📺 ' if i.abo }}{{ i.name }} | {{ iv.get(i.interval, i.interval) }} | "
+        "{{ f(i.amount) }} | {{ f(i.per_month) }} | "
+        "{{ ('→ ' ~ i.payee) if i.payee else ((i.paid_from or '–').split(' · ') | last) }} | {{ st[i.status] }} |\n"
+        "{% endfor %}| **Total** | | | | **{{ f(items | sum(attribute='per_month')) }}** | | |\n"
+        "{% else %}Keine Fixkosten in " + currency + ".{% endif %}"
+    ).replace("{% set st", "{% set iv = " + _INTERVALS + " %}{% set st", 1)
 
 
 def _fixed_summary(entity_id: str, currency: str) -> str:
