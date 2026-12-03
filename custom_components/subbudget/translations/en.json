@@ -329,7 +329,7 @@
         "name": "Total balance all accounts"
       },
       "transactions_this_month": {
-        "name": "Bookings this month"
+        "name": "Bookings"
       },
       "spent_this_month": {
         "name": "Booked spending this month"
@@ -341,6 +341,15 @@
       },
       "check_reminders": {
         "name": "Check reminders now"
+      },
+      "save_booking": {
+        "name": "Save booking"
+      },
+      "save_subscription": {
+        "name": "Save as subscription"
+      },
+      "save_budget": {
+        "name": "Save budget"
       }
     },
     "calendar": {
@@ -351,11 +360,120 @@
     "number": {
       "monthly_budget": {
         "name": "Monthly budget"
+      },
+      "form_amount": {
+        "name": "Booking amount"
+      },
+      "budget_amount": {
+        "name": "Budget amount"
       }
     },
     "todo": {
       "open_payments": {
         "name": "Open payments"
+      }
+    },
+    "select": {
+      "form_source": {
+        "name": "Booking account/card"
+      },
+      "form_entry_type": {
+        "name": "Booking type",
+        "state": {
+          "expense": "Expense",
+          "income": "Income"
+        }
+      },
+      "form_category": {
+        "name": "Booking category",
+        "state": {
+          "housing": "Housing & rent",
+          "utilities": "Utilities & energy",
+          "telecom": "Internet & phone",
+          "insurance": "Insurance",
+          "mobility": "Mobility",
+          "health": "Health & fitness",
+          "food": "Groceries & household",
+          "streaming": "Streaming",
+          "software": "Software & apps",
+          "loans": "Loans & instalments",
+          "taxes": "Taxes & fees",
+          "education": "Education & kids",
+          "savings": "Savings & pension plan",
+          "other": "Other expenses",
+          "salary": "Salary",
+          "side_income": "Side income",
+          "rental_income": "Rental income",
+          "pension": "Pension",
+          "investment": "Interest & dividends",
+          "other_income": "Other income",
+          "transfer": "Transfer",
+          "adjustment": "Balance correction"
+        }
+      },
+      "form_currency": {
+        "name": "Booking currency",
+        "state": {
+          "account": "Account currency"
+        }
+      },
+      "form_interval": {
+        "name": "Subscription interval",
+        "state": {
+          "weekly": "Weekly",
+          "biweekly": "Every 2 weeks",
+          "monthly": "Monthly",
+          "quarterly": "Quarterly",
+          "semiannual": "Semi-annually",
+          "yearly": "Yearly"
+        }
+      },
+      "budget_currency": {
+        "name": "Budget currency"
+      },
+      "budget_category": {
+        "name": "Budget category",
+        "state": {
+          "_total": "Overall budget",
+          "housing": "Housing & rent",
+          "utilities": "Utilities & energy",
+          "telecom": "Internet & phone",
+          "insurance": "Insurance",
+          "mobility": "Mobility",
+          "health": "Health & fitness",
+          "food": "Groceries & household",
+          "streaming": "Streaming",
+          "software": "Software & apps",
+          "loans": "Loans & instalments",
+          "taxes": "Taxes & fees",
+          "education": "Education & kids",
+          "savings": "Savings & pension plan",
+          "other": "Other expenses",
+          "salary": "Salary",
+          "side_income": "Side income",
+          "rental_income": "Rental income",
+          "pension": "Pension",
+          "investment": "Interest & dividends",
+          "other_income": "Other income",
+          "transfer": "Transfer",
+          "adjustment": "Balance correction"
+        }
+      },
+      "booking_month": {
+        "name": "Booking list month",
+        "state": {
+          "current": "Current month"
+        }
+      }
+    },
+    "text": {
+      "form_description": {
+        "name": "Booking description / name"
+      }
+    },
+    "date": {
+      "form_date": {
+        "name": "Booking date"
       }
     }
   },
@@ -380,6 +498,9 @@
     },
     "not_loaded": {
       "message": "SubBudget is not set up."
+    },
+    "form_incomplete": {
+      "message": "Please fill in: {fields}."
     }
   },
   "services": {
@@ -552,6 +673,10 @@
           "description": "Empty = overall budget."
         }
       }
+    },
+    "get_dashboard": {
+      "name": "Get dashboard",
+      "description": "Returns a Lovelace dashboard (overview, budget & input, one view per bank) for the current banks and accounts."
     }
   }
 }

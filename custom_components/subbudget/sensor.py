@@ -484,7 +484,7 @@ class NetWorthSensor(SubBudgetEntity, SensorEntity):
 
 
 class TransactionsSensor(SubBudgetEntity, SensorEntity):
-    """Bookings of the current calendar month (state = count)."""
+    """Bookings of the month picked in the dashboard (default: current month)."""
 
     _attr_icon = "mdi:format-list-bulleted"
     _unrecorded_attributes = frozenset({"transactions"})
@@ -494,14 +494,14 @@ class TransactionsSensor(SubBudgetEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        start, end = month_bounds(self.manager.today())
-        return len(self.manager.transactions_between(start, end))
+        return len(self.manager.transactions_between(*self.manager.view_bounds()))
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         m = self.manager
-        start, end = month_bounds(m.today())
+        start, end = m.view_bounds()
+        txs = m.transactions_between(start, end)
         return {
             "month": start.strftime("%Y-%m"),
-            "transactions": _tx_list(m, m.transactions_between(start, end)),
+            "transactions": _tx_list(m, txs),
         }

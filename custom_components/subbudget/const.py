@@ -116,6 +116,7 @@ SERVICE_ADD_SUBSCRIPTION: Final = "add_subscription"
 SERVICE_MARK_PAID: Final = "mark_paid"
 SERVICE_GET_TRANSACTIONS: Final = "get_transactions"
 SERVICE_SET_BUDGET: Final = "set_budget"
+SERVICE_GET_DASHBOARD: Final = "get_dashboard"
 
 # Max. bookings listed in a state attribute (recorder friendliness)
 MAX_LISTED_TRANSACTIONS: Final = 100

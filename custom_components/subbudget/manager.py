@@ -102,6 +102,9 @@ class SubBudgetManager:
         self.accounts: dict[str, Account] = {}
         self.cards: dict[str, Card] = {}
         self.transactions: list[Transaction] = []
+        # Dashboard input form (not persisted) and the month shown in the booking list
+        self.draft: dict[str, Any] = {}
+        self.view_month: str | None = None  # "YYYY-MM", None = current month
 
     # ---------------------------------------------------------------- storage
     async def async_load(self) -> None:
@@ -778,3 +781,87 @@ class SubBudgetManager:
                 )
             else:
                 _LOGGER.warning("Notify action %s not found", action)
+
+
+    # ---------------------------------------------------------- dashboard form
+    def draft_source(self) -> str | None:
+        source = self.draft.get("source")
+        if source in self.accounts or source in self.cards:
+            return source
+        # default: first account
+        return next(iter(self.accounts), None)
+
+    def set_draft(self, key: str, value: Any) -> None:
+        self.draft[key] = value
+        self.signal()
+
+    def _require_draft(self, *keys: str) -> None:
+        missing = [k for k in keys if not self.draft.get(k)]
+        if missing:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="form_incomplete",
+                translation_placeholders={"fields": ", ".join(missing)},
+            )
+
+    async def async_submit_booking(self) -> Transaction:
+        """Book the dashboard form, then clear amount and description."""
+        source = self.draft_source()
+        self.draft["source"] = source
+        self._require_draft("source", "amount")
+        tx = await self.async_add_transaction(
+            source,
+            float(self.draft["amount"]),
+            entry_type=self.draft.get("entry_type", TYPE_EXPENSE),
+            day=self.draft.get("date"),
+            category=self.draft.get("category", "other"),
+            description=self.draft.get("description", ""),
+            currency=self.draft.get("currency"),
+        )
+        for key in ("amount", "description", "date"):
+            self.draft.pop(key, None)
+        self.signal()
+        return tx
+
+    def submit_subscription_data(self) -> tuple[str, dict[str, Any]]:
+        """Subentry title/data for a subscription from the dashboard form."""
+        source = self.draft_source()
+        self.draft["source"] = source
+        self._require_draft("description", "amount")
+        data: dict[str, Any] = {
+            "entry_type": self.draft.get("entry_type", TYPE_EXPENSE),
+            "amount": float(self.draft["amount"]),
+            "currency": self.source_currency(source) or CURRENCY_CHF,
+            "interval": self.draft.get("interval", "monthly"),
+            "start_date": (self.draft.get("date") or self.today()).isoformat(),
+            "category": self.draft.get("category", "other"),
+            "reminder_days": 3,
+            "reminders": True,
+            "auto_advance": True,
+        }
+        if source:
+            data["payment_source"] = source
+        return self.draft["description"].strip(), data
+
+    async def async_submit_budget(self) -> None:
+        currency = self.draft.get("budget_currency", CURRENCY_CHF)
+        category = self.draft.get("budget_category", BUDGET_TOTAL)
+        await self.async_set_budget(currency, float(self.draft.get("budget_amount") or 0), category)
+
+    def view_bounds(self) -> tuple[date, date]:
+        """First and last day of the month shown in the booking list."""
+        today = self.today()
+        if self.view_month:
+            year, month = (int(p) for p in self.view_month.split("-"))
+            start = date(year, month, 1)
+        else:
+            start = today.replace(day=1)
+        nxt = (start + timedelta(days=32)).replace(day=1)
+        return start, nxt - timedelta(days=1)
+
+    def booking_months(self) -> list[str]:
+        """Months with bookings, newest first, excluding the current one."""
+        current = self.today().strftime("%Y-%m")
+        months = {t.date.strftime("%Y-%m") for t in self.transactions}
+        months.discard(current)
+        return sorted(months, reverse=True)[:24]

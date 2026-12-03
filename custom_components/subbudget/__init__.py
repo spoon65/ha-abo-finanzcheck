@@ -16,7 +16,16 @@ from .services import async_setup_services
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR, Platform.NUMBER, Platform.TODO]
+PLATFORMS = [
+    Platform.SENSOR,
+    Platform.BUTTON,
+    Platform.CALENDAR,
+    Platform.NUMBER,
+    Platform.TODO,
+    Platform.SELECT,
+    Platform.TEXT,
+    Platform.DATE,
+]
 
 type SubBudgetConfigEntry = ConfigEntry[SubBudgetManager]
 

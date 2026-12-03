@@ -18,7 +18,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     manager = entry.runtime_data
-    async_add_entities([BudgetNumber(manager, cur) for cur in CURRENCIES])
+    async_add_entities(
+        [
+            *(BudgetNumber(manager, cur) for cur in CURRENCIES),
+            DraftNumber(manager, "form_amount", "amount", "mdi:cash"),
+            DraftNumber(manager, "budget_amount", "budget_amount", "mdi:wallet-plus"),
+        ]
+    )
 
 
 class BudgetNumber(SubBudgetEntity, NumberEntity):
@@ -40,3 +46,24 @@ class BudgetNumber(SubBudgetEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self.manager.async_set_budget(self.account, value)
+
+
+class DraftNumber(SubBudgetEntity, NumberEntity):
+    """Amount field of the dashboard form."""
+
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100_000_000
+    _attr_native_step = 0.01
+
+    def __init__(self, manager: SubBudgetManager, key: str, draft_key: str, icon: str) -> None:
+        super().__init__(manager, key)
+        self._draft_key = draft_key
+        self._attr_icon = icon
+
+    @property
+    def native_value(self) -> float:
+        return self.manager.draft.get(self._draft_key) or 0
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.manager.set_draft(self._draft_key, value)

@@ -128,7 +128,7 @@ async def test_accounts_bookings(hass: HomeAssistant, aioclient_mock: AiohttpCli
     assert val(hass, "sensor.visa_spent_this_month") == 30.0
     assert val(hass, "sensor.ubs_privatkonto_balance") == 970.0
 
-    month = hass.states.get("sensor.subbudget_bookings_this_month")
+    month = hass.states.get("sensor.subbudget_bookings")
     assert month.state == "4"
     assert month.attributes["transactions"][0]["description"] == "Netflix"
 
@@ -248,3 +248,70 @@ async def test_budgets(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker,
     await hass.async_block_till_done()
     assert hass.states.get("sensor.chf_budget_used").attributes["categories"] == {}
     assert val(hass, "sensor.thb_budget_remaining") == 26000.0
+
+
+async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    freezer.move_to("2026-12-03 08:00:00+00:00")
+    await hass.config.async_set_time_zone("UTC")
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    states = sorted(s.entity_id for s in hass.states.async_all() if s.domain in ("select", "text", "date", "button", "number"))
+    print(states)
+    sel = "select.subbudget_booking_account_card"
+    assert hass.states.get(sel).state == "UBS · Privatkonto"
+    await hass.services.async_call("select", "select_option", {"entity_id": sel, "option": "💳 Visa"}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 12.5}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_booking_category", "option": "food"}, blocking=True)
+    await hass.services.async_call("text", "set_value", {"entity_id": "text.subbudget_booking_description_name", "value": "Migros"}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_booking"}, blocking=True)
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.visa_spent_this_month") == 12.5
+    assert val(hass, "number.subbudget_booking_amount") == 0  # reset
+
+    # empty form -> error
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_booking"}, blocking=True)
+
+    # save as subscription
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 30}, blocking=True)
+    await hass.services.async_call("text", "set_value", {"entity_id": "text.subbudget_booking_description_name", "value": "Gym"}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_subscription_interval", "option": "monthly"}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_as_subscription"}, blocking=True)
+    await hass.async_block_till_done()
+    assert any(s.title == "Gym" and s.data["payment_source"] == "card_visa" for s in entry.subentries.values())
+
+    # budget form
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_budget_category", "option": "food"}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_budget_amount", "value": 200}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_budget"}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.chf_budget_used").attributes["categories"]["food"]["spent"] == 12.5
+
+    # older month in the booking list
+    await hass.services.async_call(DOMAIN, "add_transaction", {"source": "acc_ubs", "amount": 5, "date": "2026-10-15"}, blocking=True)
+    await hass.async_block_till_done()
+    msel = "select.subbudget_booking_list_month"
+    assert hass.states.get(msel).attributes["options"] == ["current", "2026-10"]
+    assert val(hass, "sensor.subbudget_bookings") == 1
+    await hass.services.async_call("select", "select_option", {"entity_id": msel, "option": "2026-10"}, blocking=True)
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.subbudget_bookings") == 1
+    assert hass.states.get("sensor.subbudget_bookings").attributes["month"] == "2026-10"
+
+    dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
+    assert [v["path"] for v in dash["views"]] == ["subbudget", "budget", "bank-ubs", "bank-kbank"]
+    import json
+    text = json.dumps(dash)
+    assert "None" not in text and "null" not in text, text
+    assert "sensor.ubs_privatkonto_balance" in text and "button.subbudget_save_booking" in text
+    # templates render
+    from homeassistant.helpers.template import Template
+    for view in dash["views"]:
+        for card in view["cards"]:
+            for c in [card, *card.get("cards", [])]:
+                if c["type"] == "markdown":
+                    Template(c["content"], hass).async_render()

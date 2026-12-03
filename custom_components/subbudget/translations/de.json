@@ -329,7 +329,7 @@
         "name": "Gesamtsaldo aller Konten"
       },
       "transactions_this_month": {
-        "name": "Buchungen diesen Monat"
+        "name": "Buchungen"
       },
       "spent_this_month": {
         "name": "Gebucht diesen Monat"
@@ -341,6 +341,15 @@
       },
       "check_reminders": {
         "name": "Erinnerungen jetzt prüfen"
+      },
+      "save_booking": {
+        "name": "Buchung speichern"
+      },
+      "save_subscription": {
+        "name": "Als Abo speichern"
+      },
+      "save_budget": {
+        "name": "Budget speichern"
       }
     },
     "calendar": {
@@ -351,11 +360,120 @@
     "number": {
       "monthly_budget": {
         "name": "Monatsbudget"
+      },
+      "form_amount": {
+        "name": "Buchung Betrag"
+      },
+      "budget_amount": {
+        "name": "Budget Betrag"
       }
     },
     "todo": {
       "open_payments": {
         "name": "Offene Zahlungen"
+      }
+    },
+    "select": {
+      "form_source": {
+        "name": "Buchung Konto/Karte"
+      },
+      "form_entry_type": {
+        "name": "Buchung Typ",
+        "state": {
+          "expense": "Ausgabe",
+          "income": "Einnahme"
+        }
+      },
+      "form_category": {
+        "name": "Buchung Kategorie",
+        "state": {
+          "housing": "Wohnen & Miete",
+          "utilities": "Strom, Wasser & Energie",
+          "telecom": "Internet & Handy",
+          "insurance": "Versicherung",
+          "mobility": "Mobilität",
+          "health": "Gesundheit & Fitness",
+          "food": "Lebensmittel & Haushalt",
+          "streaming": "Streaming",
+          "software": "Software & Apps",
+          "loans": "Kredite & Raten",
+          "taxes": "Steuern & Gebühren",
+          "education": "Bildung & Kinder",
+          "savings": "Sparen & Vorsorge",
+          "other": "Sonstige Ausgaben",
+          "salary": "Lohn & Gehalt",
+          "side_income": "Nebeneinkommen",
+          "rental_income": "Mieteinnahmen",
+          "pension": "Rente & Pension",
+          "investment": "Zinsen & Dividenden",
+          "other_income": "Sonstige Einnahmen",
+          "transfer": "Überweisung",
+          "adjustment": "Saldo-Korrektur"
+        }
+      },
+      "form_currency": {
+        "name": "Buchung Währung",
+        "state": {
+          "account": "Kontowährung"
+        }
+      },
+      "form_interval": {
+        "name": "Abo Intervall",
+        "state": {
+          "weekly": "Wöchentlich",
+          "biweekly": "Alle 2 Wochen",
+          "monthly": "Monatlich",
+          "quarterly": "Vierteljährlich",
+          "semiannual": "Halbjährlich",
+          "yearly": "Jährlich"
+        }
+      },
+      "budget_currency": {
+        "name": "Budget Währung"
+      },
+      "budget_category": {
+        "name": "Budget Kategorie",
+        "state": {
+          "_total": "Gesamtbudget",
+          "housing": "Wohnen & Miete",
+          "utilities": "Strom, Wasser & Energie",
+          "telecom": "Internet & Handy",
+          "insurance": "Versicherung",
+          "mobility": "Mobilität",
+          "health": "Gesundheit & Fitness",
+          "food": "Lebensmittel & Haushalt",
+          "streaming": "Streaming",
+          "software": "Software & Apps",
+          "loans": "Kredite & Raten",
+          "taxes": "Steuern & Gebühren",
+          "education": "Bildung & Kinder",
+          "savings": "Sparen & Vorsorge",
+          "other": "Sonstige Ausgaben",
+          "salary": "Lohn & Gehalt",
+          "side_income": "Nebeneinkommen",
+          "rental_income": "Mieteinnahmen",
+          "pension": "Rente & Pension",
+          "investment": "Zinsen & Dividenden",
+          "other_income": "Sonstige Einnahmen",
+          "transfer": "Überweisung",
+          "adjustment": "Saldo-Korrektur"
+        }
+      },
+      "booking_month": {
+        "name": "Buchungsliste Monat",
+        "state": {
+          "current": "Aktueller Monat"
+        }
+      }
+    },
+    "text": {
+      "form_description": {
+        "name": "Buchung Beschreibung / Name"
+      }
+    },
+    "date": {
+      "form_date": {
+        "name": "Buchung Datum"
       }
     }
   },
@@ -380,6 +498,9 @@
     },
     "not_loaded": {
       "message": "SubBudget ist nicht eingerichtet."
+    },
+    "form_incomplete": {
+      "message": "Bitte ausfüllen: {fields}."
     }
   },
   "services": {
@@ -552,6 +673,10 @@
           "description": "Leer = Gesamtbudget."
         }
       }
+    },
+    "get_dashboard": {
+      "name": "Dashboard erzeugen",
+      "description": "Liefert ein Lovelace-Dashboard (Übersicht, Budget & Erfassung, ein Tab pro Bank) passend zu den aktuellen Banken und Konten."
     }
   }
 }

@@ -99,6 +99,17 @@ Budgets gibt es pro Währung **gesamt** und **pro Kategorie**:
 
 > Ab v2.2 heissen die Währungs-Geräte **CHF** / **THB** statt „Konto CHF/THB“, weil es jetzt echte Konten gibt. Bestehende Entity-IDs bleiben, neu angelegte heissen `sensor.chf_…`.
 
+## 📱 Dashboard (ab v2.3)
+
+SubBudget bringt Formular-Entitäten mit, damit du im Dashboard erfassen kannst, ohne Helfer anzulegen:
+
+- **Neue Buchung**: Konto/Karte, Typ, Betrag, Währung (Kontowährung oder umrechnen), Kategorie, Beschreibung, Datum → **Buchung speichern**.
+- **Als Abo speichern**: dieselben Felder plus Intervall; Beschreibung = Name, Datum = erste Fälligkeit.
+- **Budget**: Währung, Kategorie (oder Gesamt), Betrag → **Budget speichern**.
+- **Buchungsliste Monat**: standardmässig der aktuelle Monat; ältere Monate per Auswahl.
+
+Das passende Dashboard erzeugst du mit der Aktion **`subbudget.get_dashboard`** (Entwicklerwerkzeuge → Aktionen → „Antwort anzeigen“). Die Antwort ist die komplette Lovelace-Konfiguration mit den Tabs **Übersicht**, **Budget & Erfassung** und **einem Tab pro Bank**. Neues Dashboard anlegen → ⋮ → **Rohkonfigurations-Editor** → Antwort einfügen. Nach neuen Banken oder Konten einfach erneut erzeugen. Es werden nur eingebaute Karten verwendet.
+
 ## Installation
 
 1. Ordner `custom_components/subbudget` nach `/config/custom_components/` kopieren (oder dieses Repo in HACS als Custom Repository hinzufügen).
