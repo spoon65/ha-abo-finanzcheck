@@ -7,8 +7,6 @@ import csv
 import io
 import json
 import logging
-from pathlib import Path
-import secrets
 from typing import Any
 
 import aiohttp
@@ -1024,33 +1022,28 @@ class SubBudgetManager:
         }
 
     async def async_export(self) -> dict[str, Any]:
-        """Write the export to /config/www/subbudget and return download links.
+        """Write the export to /config/subbudget_exports and return download links.
 
-        Files under /local are served without login, so every export gets a
-        new random name and the previous export is removed.
+        The folder is not public; links are signed and valid for one hour.
         """
+        from .export import LINK_VALID, export_folder, signed_link, write_files
+
         files = self.export_data()
-        folder = Path(self.hass.config.path("www", "subbudget"))
-        prefix = f"{self.today().isoformat()}-{secrets.token_hex(8)}"
-
-        def write() -> None:
-            folder.mkdir(parents=True, exist_ok=True)
-            for old in folder.glob("*-subbudget-*"):
-                old.unlink(missing_ok=True)
-            for name, content in files.items():
-                (folder / f"{prefix}-subbudget-{name}").write_text(content, encoding="utf-8")
-
-        await self.hass.async_add_executor_job(write)
-        links = {name: f"/local/subbudget/{prefix}-subbudget-{name}" for name in files}
+        names = await self.hass.async_add_executor_job(
+            write_files, self.hass, files, self.today().isoformat()
+        )
+        links = {name.split("-", 4)[-1]: signed_link(self.hass, name) for name in names}
+        hours = int(LINK_VALID.total_seconds() // 3600)
         persistent_notification.async_create(
             self.hass,
             "Export fertig. Zum Herunterladen anklicken:\n\n"
             + "\n".join(f"- [{name}]({url})" for name, url in links.items())
-            + "\n\nDie Links gelten bis zum nächsten Export.",
+            + f"\n\nDie Links gelten {hours} Stunde. Danach einfach neu exportieren."
+            + "\nDie Dateien liegen in /config/subbudget_exports (nicht öffentlich).",
             title="SubBudget Export",
             notification_id=f"{DOMAIN}_export",
         )
-        return {"folder": str(folder), "files": links}
+        return {"folder": str(export_folder(self.hass)), "files": links}
 
     # -------------------------------------------------------------- scheduled
     async def async_midnight(self, now: datetime | None = None) -> None:

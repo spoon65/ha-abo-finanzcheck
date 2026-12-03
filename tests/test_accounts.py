@@ -469,16 +469,44 @@ async def test_month_overview_and_export(
     assert "Lebensmittel & Haushalt" in out and "▓▓▓▓▓▓░░░░ 60%" in out
     assert "kein Monatsbudget gesetzt" in out  # CHF
 
+    # an export left in the public www folder by v2.6.0 is cleaned up
+    legacy = tmp_path / "www" / "subbudget"
+    legacy.mkdir(parents=True)
+    (legacy / "2026-12-03-abc-subbudget-buchungen.csv").write_text("x")
     res = await hass.services.async_call(DOMAIN, "export", {}, blocking=True, return_response=True)
     assert set(res["files"]) == {"buchungen.csv", "fixkosten.csv", "konten.csv", "daten.json"}
-    folder = tmp_path / "www" / "subbudget"
+    assert all(u.startswith("/api/subbudget/export/subbudget-2026-12-03-") and "authSig=" in u for u in res["files"].values())
+    assert not legacy.exists()
+    folder = tmp_path / "subbudget_exports"
     files = sorted(p.name for p in folder.iterdir())
     assert len(files) == 4
-    bookings = next(folder.glob("*buchungen.csv")).read_text(encoding="utf-8")
-    assert bookings.startswith("﻿Datum;Text;Kategorie") and "Lebensmittel & Haushalt" in bookings
-    data = json.loads(next(folder.glob("*daten.json")).read_text(encoding="utf-8"))
+    bookings = (folder / "subbudget-2026-12-03-buchungen.csv").read_text(encoding="utf-8")
+    assert bookings.startswith("\ufeffDatum;Text;Kategorie") and "Lebensmittel & Haushalt" in bookings
+    data = json.loads((folder / "subbudget-2026-12-03-daten.json").read_text(encoding="utf-8"))
     assert len(data["transactions"]) == 4
     # second export replaces the first
     await hass.services.async_call(DOMAIN, "export", {}, blocking=True, return_response=True)
-    assert len(list(folder.iterdir())) == 4
-    assert sorted(p.name for p in folder.iterdir()) != files
+    assert sorted(p.name for p in folder.iterdir()) == files
+
+
+async def test_export_download_requires_auth(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, hass_client, hass_client_no_auth, tmp_path
+):
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    hass.config.config_dir = str(tmp_path)
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    res = await hass.services.async_call(DOMAIN, "export", {}, blocking=True, return_response=True)
+    signed = res["files"]["konten.csv"]
+    plain = signed.split("?")[0]
+    anon = await hass_client_no_auth()
+    assert (await anon.get(plain)).status == 401
+    resp = await anon.get(signed)
+    assert resp.status == 200 and "Kontostand" in await resp.text()
+    assert (await anon.get("/local/subbudget/" + plain.rsplit("/", 1)[1])).status == 404
+    client = await hass_client()
+    assert (await client.get(plain)).status == 200
+    assert (await client.get("/api/subbudget/export/..%2Fsecrets.yaml")).status in (400, 404)
+    assert (await client.get("/api/subbudget/export/other.txt")).status == 404

@@ -705,7 +705,7 @@
     },
     "export": {
       "name": "Exportieren",
-      "description": "Schreibt Buchungen, Fixkosten und Konten als CSV (Excel) und alle Daten als JSON nach /config/www/subbudget und zeigt die Download-Links als Benachrichtigung. Der vorherige Export wird ersetzt."
+      "description": "Schreibt Buchungen, Fixkosten und Konten als CSV (Excel) und alle Daten als JSON nach /config/subbudget_exports (nicht öffentlich) und zeigt Download-Links (1 Stunde gültig) als Benachrichtigung. Der vorherige Export wird ersetzt."
     }
   }
 }

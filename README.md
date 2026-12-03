@@ -133,9 +133,10 @@ Die Zahlen stehen als Attribut `month_overview` am Sensor „Budget genutzt“ d
 - **Sichern**: Alle Daten liegen in `/config/.storage/` und sind in jedem Home-Assistant-Backup enthalten.
 - **Exportieren**: Knopf „Export erstellen“ (Tab Budget & Erfassung) oder Dienst `subbudget.export`.
   Er schreibt `buchungen.csv`, `fixkosten.csv`, `konten.csv` (Excel, Trennzeichen `;`) und `daten.json`
-  nach `/config/www/subbudget/` und zeigt die Download-Links als Benachrichtigung.
-- Dateien unter `/local` sind ohne Login abrufbar. Darum bekommt jeder Export einen zufälligen Namen,
-  und der vorherige Export wird gelöscht. Links nicht weitergeben.
+  nach `/config/subbudget_exports/` und zeigt die Download-Links als Benachrichtigung.
+- Der Ordner ist **nicht öffentlich** (nicht unter `/local`). Die Links sind signiert und eine Stunde gültig;
+  danach einfach neu exportieren. Jeder Export ersetzt den vorherigen.
+- Ab v2.6.2 werden alte Exporte aus `/config/www/subbudget/` (v2.6.0/2.6.1) beim Start automatisch gelöscht.
 
 ## 📱 Dashboard (ab v2.3)
 
