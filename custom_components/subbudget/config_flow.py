@@ -79,7 +79,7 @@ def _validate_settings(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[
     return errors
 
 
-class AboFinanzcheckConfigFlow(ConfigFlow, domain=DOMAIN):
+class SubBudgetConfigFlow(ConfigFlow, domain=DOMAIN):
     """Main config flow (one hub)."""
 
     VERSION = 1
@@ -89,7 +89,7 @@ class AboFinanzcheckConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = _validate_settings(self.hass, user_input)
             if not errors:
-                return self.async_create_entry(title="Abo-Finanzcheck", data={}, options=user_input)
+                return self.async_create_entry(title="SubBudget", data={}, options=user_input)
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(_settings_schema(), user_input or {}),
@@ -99,7 +99,7 @@ class AboFinanzcheckConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return AboOptionsFlow()
+        return SubBudgetOptionsFlow()
 
     @classmethod
     @callback
@@ -109,7 +109,7 @@ class AboFinanzcheckConfigFlow(ConfigFlow, domain=DOMAIN):
         return {SUBENTRY_TYPE: SubscriptionSubentryFlow}
 
 
-class AboOptionsFlow(OptionsFlow):
+class SubBudgetOptionsFlow(OptionsFlow):
     """Change hub settings."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

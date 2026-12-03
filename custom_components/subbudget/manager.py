@@ -39,7 +39,7 @@ _LOGGER = logging.getLogger(__name__)
 class RateCoordinator(DataUpdateCoordinator[float]):
     """Fetches the CHF -> THB exchange rate (ECB data via frankfurter)."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, manager: AboManager) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, manager: SubBudgetManager) -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -74,7 +74,7 @@ class RateCoordinator(DataUpdateCoordinator[float]):
         return rate
 
 
-class AboManager:
+class SubBudgetManager:
     """Keeps next-due dates and does conversions/reminders."""
 
     coordinator: RateCoordinator

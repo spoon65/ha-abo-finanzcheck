@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Abo-Finanzcheck",
+        "title": "SubBudget",
         "description": "Budgetplaner für Einnahmen, Ausgaben und Zahlungserinnerungen in CHF und THB. Einträge (Lohn, Miete, Internet, Abos …) fügst du danach über 'Eintrag hinzufügen' hinzu.",
         "data": {
           "base_currency": "Hauptwährung",
@@ -25,7 +25,7 @@
       "notify_not_found": "Diese Benachrichtigungs-Aktion existiert nicht."
     },
     "abort": {
-      "single_instance_allowed": "Abo-Finanzcheck ist bereits eingerichtet."
+      "single_instance_allowed": "SubBudget ist bereits eingerichtet."
     }
   },
   "options": {

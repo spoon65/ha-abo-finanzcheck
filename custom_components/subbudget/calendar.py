@@ -9,24 +9,24 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from . import AboConfigEntry
-from .entity import AboEntity
-from .manager import AboManager
+from . import SubBudgetConfigEntry
+from .entity import SubBudgetEntity
+from .manager import SubBudgetManager
 from .models import Subscription
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AboConfigEntry,
+    entry: SubBudgetConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     async_add_entities([PaymentCalendar(entry.runtime_data)])
 
 
-class PaymentCalendar(AboEntity, CalendarEntity):
+class PaymentCalendar(SubBudgetEntity, CalendarEntity):
     _attr_icon = "mdi:calendar-cash"
 
-    def __init__(self, manager: AboManager) -> None:
+    def __init__(self, manager: SubBudgetManager) -> None:
         super().__init__(manager, "payments")
 
     def _event(self, sub: Subscription, day) -> CalendarEvent:

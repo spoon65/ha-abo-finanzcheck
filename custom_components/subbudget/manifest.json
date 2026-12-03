@@ -1,6 +1,6 @@
 {
-  "domain": "abo_finanzcheck",
-  "name": "Abo-Finanzcheck (CHF/THB)",
+  "domain": "subbudget",
+  "name": "SubBudget (CHF/THB)",
   "codeowners": [
     "@spoon65"
   ],
@@ -8,11 +8,11 @@
   "dependencies": [
     "persistent_notification"
   ],
-  "documentation": "https://github.com/spoon65/ha-abo-finanzcheck",
+  "documentation": "https://github.com/spoon65/ha-subbudget",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/spoon65/ha-abo-finanzcheck/issues",
+  "issue_tracker": "https://github.com/spoon65/ha-subbudget/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.2.0"
+  "version": "2.0.0"
 }

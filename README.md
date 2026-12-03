@@ -1,4 +1,4 @@
-# 💸 Abo-Finanzcheck (CHF / THB) für Home Assistant
+# 💸 SubBudget (CHF / THB) für Home Assistant
 
 Custom Integration, die dich an Abos und wiederkehrende Zahlungen erinnert, in **Schweizer Franken und Thai Baht**, mit automatischer Umrechnung (EZB-Kurs).
 
@@ -10,7 +10,7 @@ Custom Integration, die dich an Abos und wiederkehrende Zahlungen erinnert, in *
 - **Erinnerungen** X Tage vorher und am Fälligkeitstag, als
   - Push über eine `notify.*`-Aktion (z. B. Companion-App),
   - persistente HA-Benachrichtigung,
-  - Event `abo_finanzcheck_payment_due` für eigene Automationen.
+  - Event `subbudget_payment_due` für eigene Automationen.
 - **Summen** für Monat und Jahr, jeweils in CHF *und* THB, aufgeschlüsselt nach Kategorie (Attribut `by_category`).
 - **Wechselkurs** CHF→THB von frankfurter.dev (EZB, alle 6 h, kein API-Key) oder ein manueller Kurs.
 - **Kalender** mit allen Zahlungsterminen.
@@ -31,16 +31,25 @@ Pro Konto gibt es ein eigenes Gerät, **Konto CHF** bzw. **Konto THB**, mit Wert
 
 **Im Dashboard bedienbar:**
 - `number.konto_chf_monthly_budget` / `number.konto_thb_monthly_budget`: Monatsbudget direkt eintippen.
-- `todo.abo_finanzcheck_open_payments`: **Offene Zahlungen** (fällig bis Monatsende oder in 7 Tagen, inkl. überfälliger). **Abhaken = bezahlt**, die Fälligkeit springt aufs nächste Intervall.
+- `todo.subbudget_open_payments`: **Offene Zahlungen** (fällig bis Monatsende oder in 7 Tagen, inkl. überfälliger). **Abhaken = bezahlt**, die Fälligkeit springt aufs nächste Intervall.
 
 ## Installation
 
-1. Ordner `custom_components/abo_finanzcheck` nach `/config/custom_components/` kopieren (oder dieses Repo in HACS als Custom Repository hinzufügen).
+1. Ordner `custom_components/subbudget` nach `/config/custom_components/` kopieren (oder dieses Repo in HACS als Custom Repository hinzufügen).
 2. Home Assistant neu starten.
-3. **Einstellungen → Geräte & Dienste → Integration hinzufügen → „Abo-Finanzcheck“**.
+3. **Einstellungen → Geräte & Dienste → Integration hinzufügen → „SubBudget“**.
 4. Auf der Integrationsseite **„Abo hinzufügen“** klicken, und zwar für jedes Abo einmal.
 
 Voraussetzung: Home Assistant 2025.6 oder neuer.
+
+### Umstieg von „Abo-Finanzcheck“ (≤ 1.2.0)
+
+Ab Version 2.0.0 heisst die Integration **SubBudget** (Domain `subbudget`), weil es „Abo-Finanzcheck“ als Name schon gibt. Home Assistant sieht das als neue Integration, eine automatische Übernahme gibt es nicht:
+
+1. Einträge notieren (oder Screenshot), dann die alte Integration „Abo-Finanzcheck“ unter **Geräte & Dienste** löschen.
+2. Ordner `/config/custom_components/abo_finanzcheck` entfernen, `custom_components/subbudget` hineinkopieren, HA neu starten.
+3. SubBudget neu einrichten und die Einträge wieder anlegen.
+4. In Dashboards und Automationen `abo_finanzcheck` durch `subbudget` ersetzen (Entity-IDs wie `sensor.subbudget_…`, Event `subbudget_payment_due`).
 
 ## Entitäten
 
@@ -50,13 +59,13 @@ Voraussetzung: Home Assistant 2025.6 oder neuer.
 | `sensor.<abo>_tage_bis_zahlung` | Tage bis fällig (negativ = überfällig) |
 | `sensor.<abo>_betrag` | Betrag in Originalwährung; Attribute `monthly_chf`/`monthly_thb` |
 | `button.<abo>_als_bezahlt_markieren` | Schiebt die Fälligkeit ein Intervall weiter |
-| `sensor.abo_finanzcheck_monatliche_kosten_chf` / `_thb` | Monatssumme |
-| `sensor.abo_finanzcheck_jahrliche_kosten_chf` / `_thb` | Jahressumme |
-| `sensor.abo_finanzcheck_wechselkurs_chf_thb` | THB pro CHF |
-| `sensor.abo_finanzcheck_nachste_fallige_zahlung` | Nächste Zahlung über alle Abos |
-| `sensor.abo_finanzcheck_fallig_in_7_tagen` | Anzahl; Attribut `payments` + `total_chf`/`total_thb` |
-| `button.abo_finanzcheck_erinnerungen_jetzt_prufen` | Erinnerungen sofort auslösen (zum Testen) |
-| `calendar.abo_finanzcheck_abo_zahlungen` | Kalender |
+| `sensor.subbudget_monatliche_kosten_chf` / `_thb` | Monatssumme |
+| `sensor.subbudget_jahrliche_kosten_chf` / `_thb` | Jahressumme |
+| `sensor.subbudget_wechselkurs_chf_thb` | THB pro CHF |
+| `sensor.subbudget_nachste_fallige_zahlung` | Nächste Zahlung über alle Abos |
+| `sensor.subbudget_fallig_in_7_tagen` | Anzahl; Attribut `payments` + `total_chf`/`total_thb` |
+| `button.subbudget_erinnerungen_jetzt_prufen` | Erinnerungen sofort auslösen (zum Testen) |
+| `calendar.subbudget_abo_zahlungen` | Kalender |
 
 > Die genauen Entity-IDs hängen von der Sprache deiner HA-Instanz ab. Prüfe sie unter *Einstellungen → Entitäten*.
 
@@ -68,17 +77,17 @@ cards:
   - type: glance
     title: 💸 Abos
     entities:
-      - entity: sensor.abo_finanzcheck_monatliche_kosten_chf
+      - entity: sensor.subbudget_monatliche_kosten_chf
         name: Monat CHF
-      - entity: sensor.abo_finanzcheck_monatliche_kosten_thb
+      - entity: sensor.subbudget_monatliche_kosten_thb
         name: Monat THB
-      - entity: sensor.abo_finanzcheck_fallig_in_7_tagen
+      - entity: sensor.subbudget_fallig_in_7_tagen
         name: Bald fällig
-      - entity: sensor.abo_finanzcheck_wechselkurs_chf_thb
+      - entity: sensor.subbudget_wechselkurs_chf_thb
         name: Kurs
   - type: calendar
     entities:
-      - calendar.abo_finanzcheck_abo_zahlungen
+      - calendar.subbudget_abo_zahlungen
     initial_view: listWeek
 ```
 
@@ -89,7 +98,7 @@ alias: Abo-Erinnerung an Telegram
 mode: queued
 triggers:
   - trigger: event
-    event_type: abo_finanzcheck_payment_due
+    event_type: subbudget_payment_due
 actions:
   - action: notify.telegram
     data:

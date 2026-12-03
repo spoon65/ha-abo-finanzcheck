@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Abo-Finanzcheck",
+        "title": "SubBudget",
         "description": "Budget planner for income, expenses and payment reminders in CHF and THB. Add entries (salary, rent, internet, subscriptions …) afterwards via 'Add entry'.",
         "data": {
           "base_currency": "Main currency",

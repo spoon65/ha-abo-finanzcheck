@@ -10,8 +10,8 @@ from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.abo_finanzcheck.const import DOMAIN, EVENT_PAYMENT_DUE, RATE_API_URL
-from custom_components.abo_finanzcheck.models import Subscription, add_months
+from custom_components.subbudget.const import DOMAIN, EVENT_PAYMENT_DUE, RATE_API_URL
+from custom_components.subbudget.models import Subscription, add_months
 
 
 def test_add_months_anchor():
@@ -52,7 +52,7 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     await hass.config.async_set_time_zone("UTC")
     aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
     entry = MockConfigEntry(
-        domain=DOMAIN, title="Abo-Finanzcheck", data={},
+        domain=DOMAIN, title="SubBudget", data={},
         options={"reminder_time": "09:00:00", "persistent_notification": True},
         subentries_data=[
             ConfigSubentryData(subentry_type="subscription", title="Lohn", unique_id=None,
@@ -103,7 +103,7 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     assert val("gesamt_still_open_this_month") == 360.0
     assert val("gesamt_balance_this_year") == 9520.0
     assert hass.states.get("sensor.gesamt_balance_this_year").attributes["thb"] == 380800.0
-    assert hass.states.get("sensor.abo_finanzcheck_due_within_7_days").state == "2"
+    assert hass.states.get("sensor.subbudget_due_within_7_days").state == "2"
 
     # budget from the dashboard
     assert val("konto_chf_budget_remaining") is None
@@ -113,29 +113,29 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     assert val("konto_chf_budget_used") == 6.0
 
     # open payments to-do list
-    todo = hass.states.get("todo.abo_finanzcheck_open_payments")
+    todo = hass.states.get("todo.subbudget_open_payments")
     assert todo.state == "2"
-    resp = await hass.services.async_call("todo", "get_items", {"entity_id": "todo.abo_finanzcheck_open_payments"}, blocking=True, return_response=True)
-    items = resp["todo.abo_finanzcheck_open_payments"]["items"]
+    resp = await hass.services.async_call("todo", "get_items", {"entity_id": "todo.subbudget_open_payments"}, blocking=True, return_response=True)
+    items = resp["todo.subbudget_open_payments"]["items"]
     assert [i["summary"] for i in items] == ["Condo – 12,000.00 THB", "Swisscom – 60.00 CHF"]
     print(items)
 
     events = async_capture_events(hass, EVENT_PAYMENT_DUE)
-    await hass.services.async_call("button", "press", {"entity_id": "button.abo_finanzcheck_check_reminders_now"}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_check_reminders_now"}, blocking=True)
     await hass.async_block_till_done()
     names = sorted(e.data["name"] for e in events)
     assert names == ["Condo", "Swisscom"], names
     print([e.data["message"] for e in events])
 
-    await hass.services.async_call("todo", "update_item", {"entity_id": "todo.abo_finanzcheck_open_payments", "item": "Condo – 12,000.00 THB", "status": "completed"}, blocking=True)
+    await hass.services.async_call("todo", "update_item", {"entity_id": "todo.subbudget_open_payments", "item": "Condo – 12,000.00 THB", "status": "completed"}, blocking=True)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.condo_next_payment").state == "2027-11-30"
-    assert hass.states.get("todo.abo_finanzcheck_open_payments").state == "1"
+    assert hass.states.get("todo.subbudget_open_payments").state == "1"
     assert val("konto_thb_still_open_this_month") == 0.0
 
     # calendar
     from homeassistant.util import dt as dt_util
-    cal = hass.data["calendar"].get_entity("calendar.abo_finanzcheck_subscription_payments")
+    cal = hass.data["calendar"].get_entity("calendar.subbudget_subscription_payments")
     evs = await cal.async_get_events(hass, dt_util.parse_datetime("2026-12-01T00:00:00+00:00"), dt_util.parse_datetime("2027-03-01T00:00:00+00:00"))
     assert [e.start.isoformat() for e in evs if "Swisscom" in e.summary] == ["2026-12-05", "2027-01-05", "2027-02-05"]
     assert [e.summary for e in evs if "Lohn" in e.summary][0].startswith("💰")
