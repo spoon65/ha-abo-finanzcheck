@@ -37,6 +37,7 @@ async def async_setup_entry(
         UpcomingPaymentSensor(manager),
         DueSoonSensor(manager),
         NetWorthSensor(manager),
+        FixedCostsSensor(manager),
         TransactionsSensor(manager),
     ]
     for account in [*CURRENCIES, ACCOUNT_TOTAL]:
@@ -462,6 +463,27 @@ class BankBalanceSensor(SubBudgetEntity, SensorEntity):
                 if a.bank_id == self._bank.id
             ],
         }
+
+
+class FixedCostsSensor(SubBudgetEntity, SensorEntity):
+    """Fixed-cost plan: recurring expenses per month, converted to the main currency."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:calendar-sync"
+    _unrecorded_attributes = frozenset({"items", "totals", "converted"})
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "fixed_costs")
+        self._attr_native_unit_of_measurement = manager.base_currency
+
+    @property
+    def native_value(self) -> float | None:
+        return self.manager.fixed_cost_plan()["converted"][self.manager.base_currency]["per_month"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self.manager.fixed_cost_plan()
 
 
 class NetWorthSensor(SubBudgetEntity, SensorEntity):

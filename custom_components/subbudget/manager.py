@@ -21,6 +21,8 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from .const import (
+    CURRENCIES,
+    MONTHLY_FACTOR,
     EXPENSE_CATEGORIES,
     CONF_BASE_CURRENCY,
     CONF_MANUAL_RATE,
@@ -727,6 +729,104 @@ class SubBudgetManager:
             "notes": sub.notes,
             "paid_from": self.source_label(sub.payment_source),
             "payment_source": sub.payment_source,
+        }
+
+    # ------------------------------------------------------------- fixed costs
+    def fixed_cost_plan(self) -> dict[str, Any]:
+        """Plan of all recurring expenses, like a household spreadsheet.
+
+        Items are split into ``monthly`` (monthly or more often) and
+        ``yearly`` (quarterly, semiannual, yearly; with their due months).
+        Totals per currency: fixed per month, per year, planned vs. paid in
+        the current month and year, plus everything converted.
+        """
+        today = self.today()
+        month_start = today.replace(day=1)
+        month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        year_start, year_end = date(today.year, 1, 1), date(today.year, 12, 31)
+        items: list[dict[str, Any]] = []
+        totals = {
+            cur: dict.fromkeys(
+                ("monthly", "yearly", "per_month", "per_year", "planned_month",
+                 "paid_month", "planned_year", "paid_year"),
+                0.0,
+            )
+            for cur in CURRENCIES
+        }
+        for sub in self.subscriptions.values():
+            if sub.is_income:
+                continue
+            sid = sub.subentry_id
+            last_paid = self.last_paid(sid)
+            year_dates = list(sub.occurrences(year_start, year_end))
+            month_dates = [d for d in year_dates if month_start <= d <= month_end]
+
+            def paid(day: date) -> bool:
+                return last_paid is not None and last_paid >= day  # noqa: B023
+
+            def status(dates: list[date]) -> str:
+                if not dates:
+                    return "none"
+                if all(paid(d) for d in dates):
+                    return "paid"
+                return "overdue" if any(d < today and not paid(d) for d in dates) else "open"
+
+            is_monthly = MONTHLY_FACTOR[sub.interval] >= 1
+            t = totals[sub.currency]
+            t["monthly" if is_monthly else "yearly"] += sub.monthly_amount * (1 if is_monthly else 12)
+            t["per_month"] += sub.monthly_amount
+            t["per_year"] += sub.monthly_amount * 12
+            t["planned_month"] += sub.amount * len(month_dates)
+            t["paid_month"] += sub.amount * sum(paid(d) for d in month_dates)
+            t["planned_year"] += sub.amount * len(year_dates)
+            t["paid_year"] += sub.amount * sum(paid(d) for d in year_dates)
+            items.append(
+                {
+                    "subscription_id": sid,
+                    "name": sub.name,
+                    "group": "monthly" if is_monthly else "yearly",
+                    "interval": sub.interval,
+                    "amount": sub.amount,
+                    "currency": sub.currency,
+                    "per_month": round(sub.monthly_amount, 2),
+                    "months": sorted({
+                        d.month for d in sub.occurrences(
+                            self.next_due(sid), self.next_due(sid) + timedelta(days=364)
+                        )
+                    }),
+                    "next_due": self.next_due(sid).isoformat(),
+                    "payee": sub.payee or None,
+                    "paid_from": self.source_label(sub.payment_source),
+                    "category": sub.category,
+                    "status": status(month_dates if is_monthly else year_dates),
+                }
+            )
+        items.sort(key=lambda i: (i["group"], i["months"][:1] or [13], i["name"].lower()))
+        for t in totals.values():
+            for key, value in t.items():
+                t[key] = round(value, 2)
+        converted = {
+            cur: {
+                key: self._sum([(totals[c][key], c) for c in CURRENCIES], cur)
+                for key in ("per_month", "per_year", "planned_month", "paid_month", "planned_year", "paid_year")
+            }
+            for cur in CURRENCIES
+        }
+        for conv in converted.values():
+            for key, value in conv.items():
+                conv[key] = round(value, 2) if value is not None else None
+        payees: dict[str, dict[str, float]] = {}
+        for item in items:
+            if item["payee"]:
+                per = payees.setdefault(item["payee"], dict.fromkeys(CURRENCIES, 0.0))
+                per[item["currency"]] = round(per[item["currency"]] + item["per_month"], 2)
+        return {
+            "month": today.strftime("%Y-%m"),
+            "year": today.year,
+            "items": items,
+            "payees": payees,
+            "totals": totals,
+            "converted": converted,
         }
 
     # -------------------------------------------------------------- scheduled

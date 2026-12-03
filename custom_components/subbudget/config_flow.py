@@ -34,6 +34,7 @@ from .const import (
     CONF_INTERVAL,
     CONF_MANUAL_RATE,
     CONF_NOTES,
+    CONF_PAYEE,
     CONF_NOTIFY_ACTION,
     CONF_OPENING_BALANCE,
     CONF_PAYMENT_SOURCE,
@@ -208,6 +209,7 @@ def _subscription_schema(entry: ConfigEntry) -> vol.Schema:
                 selector.NumberSelectorConfig(min=0, step=0.01, mode=selector.NumberSelectorMode.BOX)
             ),
             **source_field,
+            vol.Optional(CONF_PAYEE): selector.TextSelector(),
             vol.Required(CONF_CURRENCY, default=CURRENCY_CHF): selector.SelectSelector(
                 selector.SelectSelectorConfig(options=CURRENCIES, mode=selector.SelectSelectorMode.LIST)
             ),

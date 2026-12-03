@@ -168,6 +168,9 @@ add_subscription:
       selector:
         text:
           multiline: true
+    payee:
+      selector:
+        text:
 mark_paid:
   fields:
     subscription:

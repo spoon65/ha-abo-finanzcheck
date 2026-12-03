@@ -78,7 +78,8 @@
             "auto_advance": "Paid automatically",
             "notes": "Notes",
             "reminders": "Send reminders",
-            "payment_source": "Paid from (account or card)"
+            "payment_source": "Paid from (account or card)",
+            "payee": "Payee (optional)"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
@@ -86,7 +87,8 @@
             "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
             "reminders": "Usually off for income.",
             "currency": "Only used if no account/card is selected.",
-            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below."
+            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
+            "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan."
           }
         },
         "reconfigure": {
@@ -103,7 +105,8 @@
             "auto_advance": "Paid automatically",
             "notes": "Notes",
             "reminders": "Send reminders",
-            "payment_source": "Paid from (account or card)"
+            "payment_source": "Paid from (account or card)",
+            "payee": "Payee (optional)"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
@@ -111,7 +114,8 @@
             "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
             "reminders": "Usually off for income.",
             "currency": "Only used if no account/card is selected.",
-            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below."
+            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
+            "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan."
           }
         }
       },
@@ -333,6 +337,9 @@
       },
       "spent_this_month": {
         "name": "Booked spending this month"
+      },
+      "fixed_costs": {
+        "name": "Fixed costs per month"
       }
     },
     "button": {
@@ -630,6 +637,10 @@
         },
         "notes": {
           "name": "Notes"
+        },
+        "payee": {
+          "name": "Payee",
+          "description": "Who receives the money (groups the fixed-cost plan)."
         }
       }
     },

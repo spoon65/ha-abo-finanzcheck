@@ -24,6 +24,7 @@ from .const import (
     CONF_ENTRY_TYPE,
     CONF_INTERVAL,
     CONF_NOTES,
+    CONF_PAYEE,
     CONF_PAYMENT_SOURCE,
     CONF_REMINDER_DAYS,
     CONF_REMINDERS,
@@ -111,6 +112,7 @@ ADD_SUBSCRIPTION_SCHEMA = vol.Schema(
         vol.Optional(CONF_REMINDERS, default=True): cv.boolean,
         vol.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
         vol.Optional(CONF_NOTES, default=""): cv.string,
+        vol.Optional(CONF_PAYEE): cv.string,
     }
 )
 SET_BUDGET_SCHEMA = vol.Schema(

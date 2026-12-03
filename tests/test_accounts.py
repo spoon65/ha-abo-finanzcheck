@@ -307,7 +307,7 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     assert hass.states.get("sensor.ubs_privatkonto_balance").attributes["month"] == "2026-10"
 
     dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
-    assert [v["path"] for v in dash["views"]] == ["subbudget", "budget", "bank-ubs", "bank-kbank"]
+    assert [v["path"] for v in dash["views"]] == ["subbudget", "budget", "fixkosten", "bank-ubs", "bank-kbank"]
     import json
     text = json.dumps(dash)
     assert "None" not in text and "null" not in text, text
@@ -347,3 +347,48 @@ async def test_source_by_entity_id(hass: HomeAssistant, aioclient_mock: AiohttpC
     assert err.value.translation_placeholders == {"value": "sensor.visa_spent_this_month"}
     # message is rendered with the placeholder filled in
     assert "sensor.visa_spent_this_month" in str(err.value), str(err.value)
+
+
+async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    freezer.move_to("2026-12-03 08:00:00+00:00")
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    for data in (
+        {"name": "Haushalt", "amount": 70000, "currency": "THB", "start_date": "2026-12-25", "payee": "Fern"},
+        {"name": "Krankenkasse", "amount": 53000, "currency": "THB", "interval": "yearly",
+         "start_date": "2026-10-15", "auto_advance": False},
+        {"name": "Versicherung CH", "amount": 1200, "currency": "CHF", "interval": "yearly", "start_date": "2027-03-01"},
+    ):
+        await hass.services.async_call(DOMAIN, "add_subscription", data, blocking=True, return_response=True)
+        await hass.async_block_till_done()
+    st = hass.states.get("sensor.subbudget_fixed_costs_per_month")
+    assert st is not None, [s.entity_id for s in hass.states.async_all("sensor")]
+    items = {i["name"]: i for i in st.attributes["items"]}
+    assert items["Haushalt"]["group"] == "monthly" and items["Haushalt"]["payee"] == "Fern"
+    assert items["Haushalt"]["status"] == "open"
+    assert items["Krankenkasse"]["months"] == [10] and items["Krankenkasse"]["status"] == "overdue"
+    assert items["Versicherung CH"]["months"] == [3] and items["Versicherung CH"]["status"] == "none"
+    thb = st.attributes["totals"]["THB"]
+    # plus the fixture's Condo (12000 THB yearly, due 1 Dec, not paid) and Netflix (20 CHF monthly)
+    assert thb["monthly"] == 70000 and thb["yearly"] == 53000 + 12000
+    assert thb["planned_month"] == 70000 + 12000 and thb["planned_year"] == 70000 + 53000 + 12000
+    assert thb["paid_year"] == 0
+    assert st.attributes["payees"] == {"Fern": {"CHF": 0.0, "THB": 70000.0}}
+    # converted (rate 40): THB per year 70000*12 + 53000 + 12000, CHF (20*12 + 1200) * 40
+    assert st.attributes["converted"]["THB"]["per_year"] == 840000 + 65000 + 57600
+    # mark the overdue yearly item paid -> paid this year
+    await hass.services.async_call(DOMAIN, "mark_paid", {"subscription": "Krankenkasse"}, blocking=True)
+    await hass.async_block_till_done()
+    st = hass.states.get("sensor.subbudget_fixed_costs_per_month")
+    items = {i["name"]: i for i in st.attributes["items"]}
+    assert items["Krankenkasse"]["status"] == "paid"
+    assert st.attributes["totals"]["THB"]["paid_year"] == 53000
+    dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
+    from homeassistant.helpers.template import Template
+    view = next(v for v in dash["views"] if v["path"] == "fixkosten")
+    out = [Template(c["content"], hass).async_render(strict=True) for sec in view["sections"] for c in sec["cards"]]
+    assert "Krankenkasse" in out[0] and "Okt" in out[0] and "Haushalt" in out[1] and "Fern" in out[1]
+    assert "70'000.00" in out[2], out[2]

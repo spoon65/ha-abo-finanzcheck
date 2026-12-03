@@ -78,7 +78,8 @@
             "auto_advance": "Automatisch abgebucht",
             "notes": "Notizen",
             "reminders": "Erinnerungen senden",
-            "payment_source": "Bezahlt von (Konto oder Karte)"
+            "payment_source": "Bezahlt von (Konto oder Karte)",
+            "payee": "Empfänger (optional)"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
@@ -86,7 +87,8 @@
             "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
             "reminders": "Bei Einnahmen meist aus.",
             "currency": "Nur relevant, wenn kein Konto/keine Karte gewählt ist.",
-            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten."
+            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten.",
+            "payee": "Wer das Geld bekommt, z. B. die Person, der du das Haushaltsgeld überweist. Gruppiert den Fixkosten-Plan."
           }
         },
         "reconfigure": {
@@ -103,7 +105,8 @@
             "auto_advance": "Automatisch abgebucht",
             "notes": "Notizen",
             "reminders": "Erinnerungen senden",
-            "payment_source": "Bezahlt von (Konto oder Karte)"
+            "payment_source": "Bezahlt von (Konto oder Karte)",
+            "payee": "Empfänger (optional)"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
@@ -111,7 +114,8 @@
             "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
             "reminders": "Bei Einnahmen meist aus.",
             "currency": "Nur relevant, wenn kein Konto/keine Karte gewählt ist.",
-            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten."
+            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten.",
+            "payee": "Wer das Geld bekommt, z. B. die Person, der du das Haushaltsgeld überweist. Gruppiert den Fixkosten-Plan."
           }
         }
       },
@@ -333,6 +337,9 @@
       },
       "spent_this_month": {
         "name": "Gebucht diesen Monat"
+      },
+      "fixed_costs": {
+        "name": "Fixkosten pro Monat"
       }
     },
     "button": {
@@ -630,6 +637,10 @@
         },
         "notes": {
           "name": "Notizen"
+        },
+        "payee": {
+          "name": "Empfänger",
+          "description": "Wer das Geld bekommt (gruppiert den Fixkosten-Plan)."
         }
       }
     },

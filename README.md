@@ -99,6 +99,24 @@ Budgets gibt es pro Währung **gesamt** und **pro Kategorie**:
 
 > Ab v2.2 heissen die Währungs-Geräte **CHF** / **THB** statt „Konto CHF/THB“, weil es jetzt echte Konten gibt. Bestehende Entity-IDs bleiben, neu angelegte heissen `sensor.chf_…`.
 
+## 📆 Fixkosten-Plan (ab v2.4)
+
+Fixkosten sind einfach Abos/Daueraufträge, egal ob monatlich (z. B. Haushaltsgeld) oder jährlich (z. B. Krankenkasse im Oktober). Neu gibt es dafür:
+
+- das optionale Feld **Empfänger** (z. B. „Fern“), damit Überweisungen an eine Person gruppiert werden;
+- den Sensor `sensor.subbudget_fixed_costs_per_month`. Sein Wert sind die Fixkosten pro Monat, Jahresposten auf den Monat umgelegt und in die Hauptwährung umgerechnet. Die Attribute enthalten alle Posten (mit Fälligkeitsmonaten und Status bezahlt/offen/überfällig), die Summen pro Währung (monatlich, jährlich, geplant vs. bezahlt in diesem Monat und Jahr), die Summen pro Empfänger und das umgerechnete Total;
+- den Dashboard-Tab **Fixkosten** mit den Tabellen „Jährliche Posten“ und „Monatliche Posten“ sowie einer Zusammenfassung wie in einer Haushalts-Tabelle.
+
+```yaml
+action: subbudget.add_subscription
+data:
+  name: Haushalt
+  amount: 70000
+  source: Kasikorn / Sparkonto
+  start_date: "2026-12-25"
+  payee: Fern
+```
+
 ## 📱 Dashboard (ab v2.3)
 
 SubBudget bringt Formular-Entitäten mit, damit du im Dashboard erfassen kannst, ohne Helfer anzulegen:
