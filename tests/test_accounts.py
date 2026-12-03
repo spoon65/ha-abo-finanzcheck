@@ -454,6 +454,12 @@ async def test_month_overview_and_export(
     assert cats["mobility"]["budget"] is None
     chf = hass.states.get("sensor.chf_budget_used").attributes["month_overview"]
     assert chf["budget"] is None and chf["free"] is None and chf["fixed_planned"] == 20
+    assert chf["fixed_paid"] == 0
+    # paid early (due 5 Dec, paid 3 Dec) still counts as paid this month
+    await hass.services.async_call(DOMAIN, "mark_paid", {"subscription": "Netflix"}, blocking=True)
+    await hass.async_block_till_done()
+    chf = hass.states.get("sensor.chf_budget_used").attributes["month_overview"]
+    assert chf["fixed_paid"] == 20 and chf["variable"] == 0
 
     dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
     from homeassistant.helpers.template import Template
@@ -471,7 +477,7 @@ async def test_month_overview_and_export(
     bookings = next(folder.glob("*buchungen.csv")).read_text(encoding="utf-8")
     assert bookings.startswith("﻿Datum;Text;Kategorie") and "Lebensmittel & Haushalt" in bookings
     data = json.loads(next(folder.glob("*daten.json")).read_text(encoding="utf-8"))
-    assert len(data["transactions"]) == 3
+    assert len(data["transactions"]) == 4
     # second export replaces the first
     await hass.services.async_call(DOMAIN, "export", {}, blocking=True, return_response=True)
     assert len(list(folder.iterdir())) == 4

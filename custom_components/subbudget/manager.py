@@ -769,12 +769,13 @@ class SubBudgetManager:
             if sub.is_income:
                 continue
             sid = sub.subentry_id
-            last_paid = self.last_paid(sid)
+            next_due = self.next_due(sid)
             year_dates = list(sub.occurrences(year_start, year_end))
             month_dates = [d for d in year_dates if month_start <= d <= month_end]
 
             def paid(day: date) -> bool:
-                return last_paid is not None and last_paid >= day  # noqa: B023
+                # Every due date before next_due is settled (also when paid early).
+                return day < next_due  # noqa: B023
 
             def status(dates: list[date]) -> str:
                 if not dates:
@@ -901,10 +902,10 @@ class SubBudgetManager:
         for sub in self.subscriptions.values():
             if sub.is_income or sub.currency != currency:
                 continue
-            last_paid = self.last_paid(sub.subentry_id)
+            next_due = self.next_due(sub.subentry_id)
             for day in sub.occurrences(start, end):
                 fixed_planned += sub.amount
-                if last_paid is not None and last_paid >= day:
+                if day < next_due:
                     fixed_paid += sub.amount
         variable: dict[str, float] = {}
         for t in self.transactions:
