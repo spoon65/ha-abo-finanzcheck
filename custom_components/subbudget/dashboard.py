@@ -307,7 +307,8 @@ def _tx_table(entity_id: str, empty: str = "Keine Buchungen.") -> str:
         '<td align="right"><b>' + num.replace("@X", "inc") + "</b></td><td><b>{{ cur }}</b></td></tr>{% endif %}"
         "{% endfor %}</table>"
         "{% if txs | rejectattr('kind', 'eq', 'booking') | list %}\n\n"
-        "⚙️ Saldo-Korrektur · ↔️ Überweisung zwischen eigenen Konten: in der Liste, aber nicht in den Summen.{% endif %}"
+        + _help("Symbole", ["⚙️ Saldo-Korrektur · ↔️ Überweisung zwischen eigenen Konten: in der Liste, aber nicht in den Summen."])
+        + "{% endif %}"
         f"{{% else %}}{empty}{{% endif %}}"
     )
 
@@ -727,9 +728,10 @@ def _fixed_list(entity_id: str, currency: str) -> str:
         '<td align="center">{{ st[i.status] }}</td></tr>{% endfor %}'
         "<tr><td><b>Total</b></td><td></td><td></td><td></td>@R<b>{{ f(items | sum(attribute='per_month')) }}</b></td>"
         "<td></td><td></td><td></td></tr></table>"
-        "\n\n✅ bezahlt · ⏳ offen · ⚠️ überfällig · 📅 noch nicht fällig · 📺 Abo · "
-        "🔄 automatisch · ✋ manuell · 🧾 variabel (≈ Ø der letzten Zahlungen bzw. Schätzung)"
-        "{% else %}Keine Fixkosten in " + currency + ".{% endif %}"
+        "\n\n" + _help("Symbole", [
+            "✅ bezahlt · ⏳ offen · ⚠️ überfällig · 📅 noch nicht fällig · 📺 Abo",
+            "🔄 automatisch · ✋ manuell · 🧾 Schätzung (≈ Ø der echten Zahlungen bzw. Schätzung)",
+        ]) + "{% else %}Keine Fixkosten in " + currency + ".{% endif %}"
     ).replace("@R", r)
 
 
@@ -762,7 +764,7 @@ def _fixed_total(entity_id: str) -> str:
         "{% if py %}\n\n**Empfänger (pro Monat, Jahresposten umgelegt)**\n\n{% for name, v in py.items() %}"
         "- {{ name }}: {% for cur, val in v.items() if val %}{{ f(val) }} {{ cur }}{% if not loop.last %} + {% endif %}{% endfor %}\n"
         "{% endfor %}{% endif %}"
-        "\n\n✅ bezahlt · ⏳ offen · ⚠️ überfällig"
+        "\n\n" + _help("Symbole", ["✅ bezahlt · ⏳ offen · ⚠️ überfällig"])
     )
 
 
