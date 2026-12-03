@@ -7,14 +7,14 @@
         "data": {
           "base_currency": "Main currency",
           "reminder_time": "Reminder time",
-          "notify_action": "Notify action (optional)",
+          "notify_action": "Notify target(s) (optional)",
           "persistent_notification": "Persistent notification in HA",
           "manual_rate": "Manual exchange rate THB per CHF (optional)",
           "rate_entity": "Exchange rate sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Due payments are checked daily at this time.",
-          "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
+          "notify_action": "Notify entity or action, several separated by commas, e.g. notify.ntfy_finance or notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
           "manual_rate": "Overrides the sensor. Leave empty to use the rate sensor (fallback: ECB rate from frankfurter.dev).",
           "base_currency": "Currency of the combined overview (both accounts converted).",
@@ -37,14 +37,14 @@
         "data": {
           "base_currency": "Main currency",
           "reminder_time": "Reminder time",
-          "notify_action": "Notify action (optional)",
+          "notify_action": "Notify target(s) (optional)",
           "persistent_notification": "Persistent notification in HA",
           "manual_rate": "Manual exchange rate THB per CHF (optional)",
           "rate_entity": "Exchange rate sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Due payments are checked daily at this time.",
-          "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
+          "notify_action": "Notify entity or action, several separated by commas, e.g. notify.ntfy_finance or notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
           "manual_rate": "Overrides the sensor. Leave empty to use the rate sensor (fallback: ECB rate from frankfurter.dev).",
           "base_currency": "Currency of the combined overview (both accounts converted).",
@@ -78,7 +78,8 @@
             "auto_advance": "Paid automatically",
             "notes": "Notes",
             "reminders": "Send reminders",
-            "payment_source": "Paid from (account or card)"
+            "payment_source": "Paid from (account or card)",
+            "payee": "Payee (optional)"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
@@ -86,7 +87,8 @@
             "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
             "reminders": "Usually off for income.",
             "currency": "Only used if no account/card is selected.",
-            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below."
+            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
+            "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan."
           }
         },
         "reconfigure": {
@@ -103,7 +105,8 @@
             "auto_advance": "Paid automatically",
             "notes": "Notes",
             "reminders": "Send reminders",
-            "payment_source": "Paid from (account or card)"
+            "payment_source": "Paid from (account or card)",
+            "payee": "Payee (optional)"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
@@ -111,7 +114,8 @@
             "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
             "reminders": "Usually off for income.",
             "currency": "Only used if no account/card is selected.",
-            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below."
+            "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
+            "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan."
           }
         }
       },
@@ -329,7 +333,13 @@
         "name": "Total balance all accounts"
       },
       "transactions_this_month": {
-        "name": "Bookings this month"
+        "name": "Bookings"
+      },
+      "spent_this_month": {
+        "name": "Booked spending this month"
+      },
+      "fixed_costs": {
+        "name": "Fixed costs per month"
       }
     },
     "button": {
@@ -338,6 +348,27 @@
       },
       "check_reminders": {
         "name": "Check reminders now"
+      },
+      "save_booking": {
+        "name": "Save booking"
+      },
+      "save_subscription": {
+        "name": "Save as subscription"
+      },
+      "save_budget": {
+        "name": "Save budget"
+      },
+      "export": {
+        "name": "Export (CSV/JSON)"
+      },
+      "save_edit": {
+        "name": "Save change"
+      },
+      "delete_edit": {
+        "name": "Delete"
+      },
+      "test_notify": {
+        "name": "Send test notification"
       }
     },
     "calendar": {
@@ -348,26 +379,144 @@
     "number": {
       "monthly_budget": {
         "name": "Monthly budget"
+      },
+      "form_amount": {
+        "name": "Booking amount"
+      },
+      "budget_amount": {
+        "name": "Budget amount"
+      },
+      "form_reminder_days": {
+        "name": "Reminder days before"
       }
     },
     "todo": {
       "open_payments": {
         "name": "Open payments"
       }
+    },
+    "select": {
+      "form_source": {
+        "name": "Booking account/card"
+      },
+      "form_entry_type": {
+        "name": "Booking type",
+        "state": {
+          "expense": "Expense",
+          "income": "Income"
+        }
+      },
+      "form_category": {
+        "name": "Booking category",
+        "state": {
+          "housing": "Housing & rent",
+          "utilities": "Utilities & energy",
+          "telecom": "Internet & phone",
+          "insurance": "Insurance",
+          "mobility": "Mobility",
+          "health": "Health & fitness",
+          "food": "Groceries & household",
+          "streaming": "Streaming",
+          "software": "Software & apps",
+          "loans": "Loans & instalments",
+          "taxes": "Taxes & fees",
+          "education": "Education & kids",
+          "savings": "Savings & pension plan",
+          "other": "Other expenses",
+          "salary": "Salary",
+          "side_income": "Side income",
+          "rental_income": "Rental income",
+          "pension": "Pension",
+          "investment": "Interest & dividends",
+          "other_income": "Other income",
+          "transfer": "Transfer",
+          "adjustment": "Balance correction"
+        }
+      },
+      "form_currency": {
+        "name": "Booking currency",
+        "state": {
+          "account": "Account currency"
+        }
+      },
+      "form_interval": {
+        "name": "Subscription interval",
+        "state": {
+          "weekly": "Weekly",
+          "biweekly": "Every 2 weeks",
+          "monthly": "Monthly",
+          "quarterly": "Quarterly",
+          "semiannual": "Semi-annually",
+          "yearly": "Yearly"
+        }
+      },
+      "budget_currency": {
+        "name": "Budget currency"
+      },
+      "budget_category": {
+        "name": "Budget category",
+        "state": {
+          "_total": "Overall budget",
+          "housing": "Housing & rent",
+          "utilities": "Utilities & energy",
+          "telecom": "Internet & phone",
+          "insurance": "Insurance",
+          "mobility": "Mobility",
+          "health": "Health & fitness",
+          "food": "Groceries & household",
+          "streaming": "Streaming",
+          "software": "Software & apps",
+          "loans": "Loans & instalments",
+          "taxes": "Taxes & fees",
+          "education": "Education & kids",
+          "savings": "Savings & pension plan",
+          "other": "Other expenses",
+          "salary": "Salary",
+          "side_income": "Side income",
+          "rental_income": "Rental income",
+          "pension": "Pension",
+          "investment": "Interest & dividends",
+          "other_income": "Other income",
+          "transfer": "Transfer",
+          "adjustment": "Balance correction"
+        }
+      },
+      "booking_month": {
+        "name": "Booking list month",
+        "state": {
+          "current": "Current month"
+        }
+      },
+      "edit_target": {
+        "name": "Edit entry"
+      },
+      "edit_booking": {
+        "name": "Edit booking"
+      }
+    },
+    "text": {
+      "form_description": {
+        "name": "Booking description / name"
+      }
+    },
+    "date": {
+      "form_date": {
+        "name": "Booking date"
+      }
     }
   },
   "exceptions": {
     "unknown_source": {
-      "message": "No account or card named '{value}'."
+      "message": "No account or card named “{value}”."
     },
     "ambiguous_source": {
-      "message": "'{value}' matches several accounts, use 'Bank / Account' or the id."
+      "message": "“{value}” matches several accounts. Use “Bank / Account”, the balance sensor or the id."
     },
     "unknown_subscription": {
-      "message": "No entry named '{value}'."
+      "message": "No entry named “{value}”."
     },
     "unknown_transaction": {
-      "message": "No booking with id '{value}'."
+      "message": "No booking with id “{value}”."
     },
     "no_rate": {
       "message": "No exchange rate available for the conversion."
@@ -377,6 +526,9 @@
     },
     "not_loaded": {
       "message": "SubBudget is not set up."
+    },
+    "form_incomplete": {
+      "message": "Please fill in: {fields}."
     }
   },
   "services": {
@@ -386,7 +538,7 @@
       "fields": {
         "source": {
           "name": "Account or card",
-          "description": "Name, 'Bank / Account' or id."
+          "description": "Pick the account's balance sensor or the card's sensor, or type a name like “UBS / Privatkonto”."
         },
         "amount": {
           "name": "Amount",
@@ -426,10 +578,12 @@
       "description": "Moves money between two accounts, e.g. CHF to THB.",
       "fields": {
         "from_account": {
-          "name": "From account"
+          "name": "From account",
+          "description": "Pick the account's balance sensor, or type a name like “UBS / Privatkonto”."
         },
         "to_account": {
-          "name": "To account"
+          "name": "To account",
+          "description": "Pick the account's balance sensor, or type a name like “UBS / Privatkonto”."
         },
         "amount": {
           "name": "Amount sent",
@@ -452,7 +606,8 @@
       "description": "Books a correction so the account shows the given balance.",
       "fields": {
         "account": {
-          "name": "Account"
+          "name": "Account",
+          "description": "Pick the account's balance sensor, or type a name like “UBS / Privatkonto”."
         },
         "balance": {
           "name": "New balance"
@@ -473,7 +628,8 @@
           "name": "Amount"
         },
         "source": {
-          "name": "Account or card"
+          "name": "Account or card",
+          "description": "Pick the account's balance sensor or the card's sensor, or type a name like “UBS / Privatkonto”."
         },
         "currency": {
           "name": "Currency",
@@ -502,6 +658,10 @@
         },
         "notes": {
           "name": "Notes"
+        },
+        "payee": {
+          "name": "Payee",
+          "description": "Who receives the money (groups the fixed-cost plan)."
         }
       }
     },
@@ -512,6 +672,10 @@
         "subscription": {
           "name": "Entry",
           "description": "Name or id."
+        },
+        "book": {
+          "name": "Book",
+          "description": "Off = only mark as paid, without a booking (e.g. when the balance already includes it)."
         }
       }
     },
@@ -526,12 +690,44 @@
           "name": "To"
         },
         "source": {
-          "name": "Account or card"
+          "name": "Account or card",
+          "description": "Pick the account's balance sensor or the card's sensor, or type a name like “UBS / Privatkonto”."
         },
         "bank": {
           "name": "Bank"
         }
       }
+    },
+    "set_budget": {
+      "name": "Set budget",
+      "description": "Sets the monthly budget of a currency, overall or for one category. 0 removes it.",
+      "fields": {
+        "currency": {
+          "name": "Currency"
+        },
+        "amount": {
+          "name": "Monthly budget",
+          "description": "0 = no budget."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Empty = overall budget."
+        }
+      }
+    },
+    "get_dashboard": {
+      "name": "Get dashboard",
+      "description": "Returns a Lovelace dashboard (overview, budget & input, one view per bank) for the current banks and accounts.",
+      "fields": {
+        "style": {
+          "name": "Style",
+          "description": "basic = core cards only; enhanced = flex-table-card and Mushroom (install both via HACS first)."
+        }
+      }
+    },
+    "export": {
+      "name": "Export",
+      "description": "Writes bookings, fixed costs and accounts as CSV (Excel) and all data as JSON to /config/subbudget_exports (not public) and shows download links (valid for one hour) as a notification. The previous export is replaced."
     }
   }
 }

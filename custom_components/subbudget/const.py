@@ -37,6 +37,7 @@ DEFAULT_REMINDER_TIME: Final = "09:00:00"
 CONF_AMOUNT: Final = "amount"
 CONF_CURRENCY: Final = "currency"
 CONF_INTERVAL: Final = "interval"
+CONF_PAYEE: Final = "payee"
 CONF_START_DATE: Final = "start_date"
 CONF_CATEGORY: Final = "category"
 CONF_REMINDER_DAYS: Final = "reminder_days"
@@ -91,10 +92,49 @@ INCOME_CATEGORIES: Final = [
     "other_income",
 ]
 CATEGORIES: Final = [*EXPENSE_CATEGORIES, *INCOME_CATEGORIES]
+# German labels for dashboard tables and exports (same as translations/de.json).
+CATEGORY_LABELS_DE: Final = {
+    "housing": "Wohnen & Miete",
+    "utilities": "Strom, Wasser & Energie",
+    "telecom": "Internet & Handy",
+    "insurance": "Versicherung",
+    "mobility": "Mobilität",
+    "health": "Gesundheit & Fitness",
+    "food": "Lebensmittel & Haushalt",
+    "streaming": "Streaming",
+    "software": "Software & Apps",
+    "loans": "Kredite & Raten",
+    "taxes": "Steuern & Gebühren",
+    "education": "Bildung & Kinder",
+    "savings": "Sparen & Vorsorge",
+    "other": "Sonstige Ausgaben",
+    "salary": "Lohn & Gehalt",
+    "side_income": "Nebeneinkommen",
+    "rental_income": "Mieteinnahmen",
+    "pension": "Rente & Pension",
+    "investment": "Zinsen & Dividenden",
+    "other_income": "Sonstige Einnahmen",
+    "transfer": "Überweisung",
+    "adjustment": "Saldo-Korrektur",
+}
+INTERVAL_LABELS_DE: Final = {
+    "weekly": "wöchentlich",
+    "biweekly": "alle 2 Wochen",
+    "monthly": "monatlich",
+    "quarterly": "vierteljährlich",
+    "semiannual": "halbjährlich",
+    "yearly": "jährlich",
+}
+# Shown as one "Abos" line per currency in the fixed-cost plan.
+ABO_CATEGORIES: Final = ("streaming", "software")
 # Only used for bookings, not for subscriptions
 CATEGORY_TRANSFER: Final = "transfer"
 CATEGORY_ADJUSTMENT: Final = "adjustment"
 TRANSACTION_CATEGORIES: Final = [*CATEGORIES, CATEGORY_TRANSFER, CATEGORY_ADJUSTMENT]
+NON_BUDGET_CATEGORIES: Final = {CATEGORY_TRANSFER, CATEGORY_ADJUSTMENT}
+
+# Key of the overall monthly budget in the per-currency budget dict
+BUDGET_TOTAL: Final = "_total"
 
 DUE_SOON_DAYS: Final = 7
 
@@ -111,6 +151,9 @@ SERVICE_SET_BALANCE: Final = "set_balance"
 SERVICE_ADD_SUBSCRIPTION: Final = "add_subscription"
 SERVICE_MARK_PAID: Final = "mark_paid"
 SERVICE_GET_TRANSACTIONS: Final = "get_transactions"
+SERVICE_SET_BUDGET: Final = "set_budget"
+SERVICE_EXPORT: Final = "export"
+SERVICE_GET_DASHBOARD: Final = "get_dashboard"
 
 # Max. bookings listed in a state attribute (recorder friendliness)
 MAX_LISTED_TRANSACTIONS: Final = 100

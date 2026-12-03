@@ -24,6 +24,7 @@ from .const import (
     CONF_ENTRY_TYPE,
     CONF_INTERVAL,
     CONF_NOTES,
+    CONF_PAYEE,
     CONF_PAYMENT_SOURCE,
     CONF_REMINDER_DAYS,
     CONF_REMINDERS,
@@ -38,9 +39,13 @@ from .const import (
     SERVICE_ADD_TRANSACTION,
     SERVICE_ADD_TRANSFER,
     SERVICE_DELETE_TRANSACTION,
+    SERVICE_EXPORT,
+    SERVICE_GET_DASHBOARD,
     SERVICE_GET_TRANSACTIONS,
     SERVICE_MARK_PAID,
     SERVICE_SET_BALANCE,
+    SERVICE_SET_BUDGET,
+    BUDGET_TOTAL,
     SUBENTRY_TYPE,
     TRANSACTION_CATEGORIES,
     TYPE_EXPENSE,
@@ -108,9 +113,19 @@ ADD_SUBSCRIPTION_SCHEMA = vol.Schema(
         vol.Optional(CONF_REMINDERS, default=True): cv.boolean,
         vol.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
         vol.Optional(CONF_NOTES, default=""): cv.string,
+        vol.Optional(CONF_PAYEE): cv.string,
     }
 )
-MARK_PAID_SCHEMA = vol.Schema({vol.Required(ATTR_SUBSCRIPTION): cv.string})
+SET_BUDGET_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_CURRENCY): vol.In(CURRENCIES),
+        vol.Required(CONF_AMOUNT): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional(CONF_CATEGORY): vol.In(CATEGORIES),
+    }
+)
+MARK_PAID_SCHEMA = vol.Schema(
+    {vol.Required(ATTR_SUBSCRIPTION): cv.string, vol.Optional("book", default=True): cv.boolean}
+)
 GET_TRANSACTIONS_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_START): cv.date,
@@ -187,9 +202,23 @@ def async_setup_services(hass: HomeAssistant) -> None:
         hass.config_entries.async_add_subentry(m.entry, subentry)
         return {"subscription_id": subentry.subentry_id}
 
+    async def set_budget(call: ServiceCall) -> None:
+        d = call.data
+        await _manager(hass).async_set_budget(
+            d[CONF_CURRENCY], d[CONF_AMOUNT], d.get(CONF_CATEGORY) or BUDGET_TOTAL
+        )
+
     async def mark_paid(call: ServiceCall) -> None:
         m = _manager(hass)
-        await m.async_mark_paid(m.find_subscription(call.data[ATTR_SUBSCRIPTION]))
+        await m.async_mark_paid(m.find_subscription(call.data[ATTR_SUBSCRIPTION]), book=call.data["book"])
+
+    async def export(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_export()
+
+    async def get_dashboard(call: ServiceCall) -> ServiceResponse:
+        from .dashboard import build_dashboard  # noqa: PLC0415
+
+        return build_dashboard(hass, _manager(hass), call.data.get("style", "basic"))
 
     async def get_transactions(call: ServiceCall) -> ServiceResponse:
         m = _manager(hass)
@@ -237,7 +266,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_ADD_SUBSCRIPTION, add_subscription, ADD_SUBSCRIPTION_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
+    hass.services.async_register(DOMAIN, SERVICE_SET_BUDGET, set_budget, SET_BUDGET_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_MARK_PAID, mark_paid, MARK_PAID_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_EXPORT, export, vol.Schema({}),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GET_DASHBOARD, get_dashboard,
+        vol.Schema({vol.Optional("style", default="basic"): vol.In(["basic", "enhanced"])}),
+        supports_response=SupportsResponse.ONLY,
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_GET_TRANSACTIONS, get_transactions, GET_TRANSACTIONS_SCHEMA,
         supports_response=SupportsResponse.ONLY,

@@ -19,6 +19,7 @@ from .const import (
     CONF_BANK,
     CONF_CREDIT_LIMIT,
     CONF_NOTES,
+    CONF_PAYEE,
     CONF_OPENING_BALANCE,
     CONF_PAYMENT_SOURCE,
     CONF_REMINDER_DAYS,
@@ -58,6 +59,7 @@ class Subscription:
     entry_type: str = TYPE_EXPENSE
     reminders: bool = True
     payment_source: str | None = None
+    payee: str = ""
 
     @classmethod
     def from_data(cls, subentry_id: str, title: str, data: Mapping[str, Any]) -> Subscription:
@@ -76,6 +78,7 @@ class Subscription:
             entry_type=data.get(CONF_ENTRY_TYPE, TYPE_EXPENSE),
             reminders=bool(data.get(CONF_REMINDERS, True)),
             payment_source=data.get(CONF_PAYMENT_SOURCE) or None,
+            payee=(data.get(CONF_PAYEE) or "").strip(),
         )
 
     @property

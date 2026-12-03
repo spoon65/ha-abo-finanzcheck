@@ -4,7 +4,11 @@ add_transaction:
       required: true
       example: "UBS / Privatkonto"
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     amount:
       required: true
       example: 42.5
@@ -46,11 +50,19 @@ add_transfer:
     from_account:
       required: true
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     to_account:
       required: true
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     amount:
       required: true
       selector:
@@ -75,7 +87,11 @@ set_balance:
     account:
       required: true
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     balance:
       required: true
       selector:
@@ -101,7 +117,11 @@ add_subscription:
           mode: box
     source:
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     currency:
       default: CHF
       selector:
@@ -148,12 +168,19 @@ add_subscription:
       selector:
         text:
           multiline: true
+    payee:
+      selector:
+        text:
 mark_paid:
   fields:
     subscription:
       required: true
       selector:
         text:
+    book:
+      default: true
+      selector:
+        boolean:
 get_transactions:
   fields:
     start:
@@ -164,7 +191,38 @@ get_transactions:
         date:
     source:
       selector:
-        text:
+        entity:
+          filter:
+            - integration: subbudget
+              domain: sensor
+              device_class: monetary
     bank:
       selector:
         text:
+set_budget:
+  fields:
+    currency:
+      required: true
+      selector:
+        select:
+          options: [CHF, THB]
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0
+          step: 1
+          mode: box
+    category:
+      selector:
+        select:
+          translation_key: category
+          options: [housing, utilities, telecom, insurance, mobility, health, food, streaming, software, loans, taxes, education, savings, other]
+get_dashboard:
+  fields:
+    style:
+      default: basic
+      selector:
+        select:
+          options: [basic, enhanced]
+export:

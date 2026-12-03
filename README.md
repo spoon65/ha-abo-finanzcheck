@@ -8,7 +8,7 @@ Custom Integration, die dich an Abos und wiederkehrende Zahlungen erinnert, in *
 - Pro Abo: Betrag, Währung (CHF/THB), Intervall (wöchentlich bis jährlich), Fälligkeit, Kategorie, Vorlauf für die Erinnerung, Notizen.
 - **Automatisch abgebucht** (Lastschrift): Das Datum springt nach der Fälligkeit von selbst weiter. **Manuell**: Du drückst „Als bezahlt markieren“, bis dahin kommt täglich eine Erinnerung an die Überfälligkeit.
 - **Erinnerungen** X Tage vorher und am Fälligkeitstag, als
-  - Push über eine `notify.*`-Aktion (z. B. Companion-App),
+  - Push an ein oder mehrere Ziele (mit Komma getrennt): **notify-Entitäten wie ntfy** (`notify.coco_info`) oder klassische `notify.*`-Aktionen (Companion-App). Einstellen unter Integration → Konfigurieren; im Tab **Fixkosten** gibt es „Testnachricht senden“ und pro Posten „Erinnerung (Tage vorher)“, 0 = aus. Funktioniert für Abos und Fixkosten gleich, ohne zusätzliche Entitäten pro Posten,
   - persistente HA-Benachrichtigung,
   - Event `subbudget_payment_due` für eigene Automationen.
 - **Summen** für Monat und Jahr, jeweils in CHF *und* THB, aufgeschlüsselt nach Kategorie (Attribut `by_category`).
@@ -79,6 +79,103 @@ data:
   currency: THB
   category: food
   description: 7-Eleven
+```
+
+## 🎯 Monatsbudgets (ab v2.2)
+
+Budgets gibt es pro Währung **gesamt** und **pro Kategorie**:
+
+- Gesamtbudget direkt im Dashboard: `number.chf_monthly_budget` / `number.thb_monthly_budget`.
+- Kategorien per Aktion `subbudget.set_budget` (`currency`, `amount`, optional `category`; `0` entfernt das Budget).
+
+**Aktuell** = gebuchte Ausgaben im Kalendermonat (Überweisungen und Saldo-Korrekturen zählen nicht). **Prognose** = Aktuell plus Abos, die bis Monatsende noch fällig sind.
+
+| Sensor | Bedeutung |
+|---|---|
+| `sensor.chf_budget_used` / `sensor.thb_budget_used` | % des Budgets verbraucht; Attribute `budget`, `spent`, `forecast`, `remaining` und `categories` (je Kategorie dasselbe) |
+| `sensor.chf_budget_remaining` | Budget minus gebuchte Ausgaben |
+| `sensor.chf_booked_spending_this_month` | Gebuchte Ausgaben im Monat |
+| `sensor.gesamt_budget_used` / `…_budget_remaining` | Beide Währungen, umgerechnet in die Hauptwährung (Wise-Kurs) |
+
+> Ab v2.2 heissen die Währungs-Geräte **CHF** / **THB** statt „Konto CHF/THB“, weil es jetzt echte Konten gibt. Bestehende Entity-IDs bleiben, neu angelegte heissen `sensor.chf_…`.
+
+## 📆 Fixkosten-Plan (ab v2.4)
+
+Fixkosten sind einfach Abos/Daueraufträge, egal ob monatlich (z. B. Haushaltsgeld) oder jährlich (z. B. Krankenkasse im Oktober). Neu gibt es dafür:
+
+- das optionale Feld **Empfänger** (z. B. „Fern“), damit Überweisungen an eine Person gruppiert werden;
+- den Sensor `sensor.subbudget_fixed_costs_per_month`. Sein Wert sind die Fixkosten pro Monat, Jahresposten auf den Monat umgelegt und in die Hauptwährung umgerechnet. Die Attribute enthalten alle Posten (mit Fälligkeitsmonaten und Status bezahlt/offen/überfällig), die Summen pro Währung (monatlich, jährlich, geplant vs. bezahlt in diesem Monat und Jahr), die Summen pro Empfänger und das umgerechnete Total;
+- den Dashboard-Tab **Fixkosten**, getrennt nach CHF und THB, je mit „Jährlich“, „Monatlich“ und Summen, plus das umgerechnete Total. Abos der Kategorien Streaming und Software erscheinen dort als **eine** Zeile „Abos“ pro Währung (Ø pro Monat), einzeln bleiben sie für Fälligkeiten und Abhaken erhalten.
+
+```yaml
+action: subbudget.add_subscription
+data:
+  name: Haushalt
+  amount: 70000
+  source: Kasikorn / Sparkonto
+  start_date: "2026-12-25"
+  payee: Fern
+```
+
+## 📊 Monat im Griff (ab v2.6)
+
+Die Karte auf der Übersicht zeigt pro Währung, was diesen Monat Sache ist:
+
+- **Fixkosten bezahlt**: bezahlt von geplant (alle wiederkehrenden Ausgaben, die diesen Monat fällig sind)
+- **Variabel ausgegeben**: alle anderen Buchungen (ohne Überweisungen und Saldo-Korrekturen)
+- **Budget verplant** und **Frei diesen Monat**: Monatsbudget minus Fixkosten minus Variables, dazu der Betrag pro verbleibendem Tag
+- Kategorien auf Deutsch, mit Balken gegen das Kategorie-Budget (nur variable Ausgaben)
+
+Die Zahlen stehen als Attribut `month_overview` am Sensor „Budget genutzt“ der Währung.
+
+## 📺 Abos sehen (ab v2.7)
+
+- Im Tab **Fixkosten** gibt es pro Währung die Liste **Abos einzeln** (Fälligkeit, Intervall, Betrag, Ø pro Monat, Konto/Karte, Status). In den Monats-Tabellen bleiben Abos eine Sammelzeile.
+- **Nächste Zahlungen** auf der Übersicht findet neue Abos automatisch, ohne das Dashboard neu zu erzeugen.
+- Nach „Speichern“ im Formular zeigt eine Zeile darunter, was gespeichert wurde. Das Formular leert sich danach.
+
+### Als bezahlt markieren ohne Buchung (ab v2.8)
+
+`subbudget.mark_paid` mit `book: false` setzt nur die Fälligkeit weiter, ohne Buchung. Praktisch, wenn der Kontostand die Zahlung schon enthält.
+
+## ✏️ Bearbeiten und Löschen im Dashboard (ab v2.9)
+
+Jeder Tab hat eine Aufgabe:
+
+- **Budget & Erfassung:** oben nur Neues erfassen (Buchung oder Abo). Buchungen ändern oder löschen: Karte **Buchung ändern / löschen** neben der Buchungsliste (zeigt die Buchungen des gewählten Monats).
+- **Fixkosten:** Karte **Posten bearbeiten**. Abo oder Fixkosten-Posten wählen, Felder ändern, **Änderung speichern** oder **Löschen** (mit Rückfrage). Das Datum ist die nächste Fälligkeit; ein anderes Datum startet den Zahlungsplan ab dort neu.
+
+Überweisungen lassen sich nur löschen (beide Teile) und neu erfassen.
+
+## 💾 Sichern und Exportieren (ab v2.6)
+
+- **Sichern**: Alle Daten liegen in `/config/.storage/` und sind in jedem Home-Assistant-Backup enthalten.
+- **Exportieren**: Knopf „Export erstellen“ (Tab Budget & Erfassung) oder Dienst `subbudget.export`.
+  Er schreibt `buchungen.csv`, `fixkosten.csv`, `konten.csv` (Excel, Trennzeichen `;`) und `daten.json`
+  nach `/config/subbudget_exports/` und zeigt die Download-Links als Benachrichtigung.
+- Der Ordner ist **nicht öffentlich** (nicht unter `/local`). Die Links sind signiert und eine Stunde gültig;
+  danach einfach neu exportieren. Jeder Export ersetzt den vorherigen.
+- Ab v2.6.2 werden alte Exporte aus `/config/www/subbudget/` (v2.6.0/2.6.1) beim Start automatisch gelöscht.
+
+## 📱 Dashboard (ab v2.3)
+
+SubBudget bringt Formular-Entitäten mit, damit du im Dashboard erfassen kannst, ohne Helfer anzulegen:
+
+- **Neue Buchung**: Konto/Karte, Typ, Betrag, Währung (Kontowährung oder umrechnen), Kategorie, Beschreibung, Datum → **Buchung speichern**.
+- **Als Abo speichern**: dieselben Felder plus Intervall; Beschreibung = Name, Datum = erste Fälligkeit.
+- **Budget**: Währung, Kategorie (oder Gesamt), Betrag → **Budget speichern**.
+- **Buchungsliste Monat**: standardmässig der aktuelle Monat; ältere Monate per Auswahl.
+
+Das passende Dashboard erzeugst du mit der Aktion **`subbudget.get_dashboard`** (Entwicklerwerkzeuge → Aktionen → „Antwort anzeigen“). Die Antwort ist die komplette Lovelace-Konfiguration mit den Tabs **Übersicht**, **Budget & Erfassung** und **einem Tab pro Bank**. Neues Dashboard anlegen → ⋮ → **Rohkonfigurations-Editor** → Antwort einfügen. Nach neuen Banken oder Konten einfach erneut erzeugen. Es werden nur eingebaute Karten verwendet.
+
+### ✨ Schönere Darstellung (optional, ab v2.5)
+
+`subbudget.get_dashboard` mit `style: enhanced` erzeugt Tabellen mit **flex-table-card** (sortierbar, Summenzeile) und Kontostände mit **Mushroom**-Karten. Beide vorher per HACS installieren. Ohne `style` (oder `basic`) kommen nur Standard-Karten zum Einsatz.
+
+```yaml
+action: subbudget.get_dashboard
+data:
+  style: enhanced
 ```
 
 ## Installation
