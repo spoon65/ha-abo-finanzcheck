@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from .const import (
+    EXPENSE_CATEGORIES,
     CONF_BASE_CURRENCY,
     CONF_MANUAL_RATE,
     CONF_NOTIFY_ACTION,
@@ -854,7 +855,11 @@ class SubBudgetManager:
 
     async def async_submit_budget(self) -> None:
         currency = self.draft.get("budget_currency", CURRENCY_CHF)
-        category = self.draft.get("budget_category", BUDGET_TOTAL)
+        # The overall budget per currency has its own number entity; the form
+        # only sets category budgets (same fallback as the select entity).
+        category = self.draft.get("budget_category")
+        if category not in EXPENSE_CATEGORIES:
+            category = EXPENSE_CATEGORIES[0]
         await self.async_set_budget(currency, float(self.draft.get("budget_amount") or 0), category)
 
     def view_bounds(self) -> tuple[date, date]:

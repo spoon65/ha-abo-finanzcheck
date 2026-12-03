@@ -39,6 +39,28 @@ def _entities(title: str, rows: list[Any], **extra: Any) -> dict[str, Any] | Non
     return {"type": "entities", "title": title, "entities": rows, **extra}
 
 
+def _row(entity_id: str | None, name: str) -> dict[str, Any] | None:
+    """Entities-card row with a German label (instead of the entity name)."""
+    return {"entity": entity_id, "name": name} if entity_id else None
+
+
+def _press(entity_id: str | None, name: str, label: str) -> dict[str, Any] | None:
+    """Button row that presses a button entity, with a readable label."""
+    if not entity_id:
+        return None
+    return {
+        "type": "button",
+        "name": name,
+        "icon": "mdi:content-save",
+        "action_name": label,
+        "tap_action": {
+            "action": "perform-action",
+            "perform_action": "button.press",
+            "target": {"entity_id": entity_id},
+        },
+    }
+
+
 def _tx_table(entity_id: str, empty: str = "Keine Buchungen.") -> str:
     """Markdown table of the ``transactions`` attribute of a sensor."""
     return (
@@ -146,28 +168,28 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
     form = _entities(
         "✍️ Neue Buchung / neues Abo",
         [
-            ids.hub("select", "form_source"),
-            ids.hub("select", "form_entry_type"),
-            ids.hub("number", "form_amount"),
-            ids.hub("select", "form_currency"),
-            ids.hub("select", "form_category"),
-            ids.hub("text", "form_description"),
-            ids.hub("date", "form_date"),
-            ids.hub("button", "save_booking"),
+            _row(ids.hub("select", "form_source"), "Konto / Karte"),
+            _row(ids.hub("select", "form_entry_type"), "Art (Ausgabe / Einnahme)"),
+            _row(ids.hub("number", "form_amount"), "Betrag"),
+            _row(ids.hub("select", "form_currency"), "Währung"),
+            _row(ids.hub("select", "form_category"), "Kategorie"),
+            _row(ids.hub("text", "form_description"), "Beschreibung"),
+            _row(ids.hub("date", "form_date"), "Datum"),
+            _press(ids.hub("button", "save_booking"), "Buchung speichern", "Speichern"),
             {"type": "section", "label": "Als Abo (Beschreibung = Name, Datum = erste Fälligkeit)"},
-            ids.hub("select", "form_interval"),
-            ids.hub("button", "save_subscription"),
+            _row(ids.hub("select", "form_interval"), "Intervall"),
+            _press(ids.hub("button", "save_subscription"), "Als Abo speichern", "Speichern"),
         ],
     )
     budgets = _entities(
         "🎯 Monatsbudgets",
         [
-            *(ids.cur("number", c, "monthly_budget") for c in CURRENCIES),
-            {"type": "section", "label": "Kategorie-Budget setzen (0 = entfernen)"},
-            ids.hub("select", "budget_currency"),
-            ids.hub("select", "budget_category"),
-            ids.hub("number", "budget_amount"),
-            ids.hub("button", "save_budget"),
+            *(_row(ids.cur("number", c, "monthly_budget"), f"Gesamtbudget {c} pro Monat") for c in CURRENCIES),
+            {"type": "section", "label": "Budget pro Kategorie (Betrag 0 = entfernen)"},
+            _row(ids.hub("select", "budget_currency"), "Währung"),
+            _row(ids.hub("select", "budget_category"), "Kategorie"),
+            _row(ids.hub("number", "budget_amount"), "Betrag pro Monat"),
+            _press(ids.hub("button", "save_budget"), "Kategorie-Budget speichern", "Speichern"),
         ],
     )
     tx_sensor = ids.hub("sensor", "transactions_this_month")
@@ -175,7 +197,7 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
         {
             "type": "vertical-stack",
             "cards": [
-                _entities("📒 Buchungen", [ids.hub("select", "booking_month")]),
+                _entities("📒 Buchungen", [_row(ids.hub("select", "booking_month"), "Monat")]),
                 {"type": "markdown", "content": _tx_table(tx_sensor)},
             ],
         }

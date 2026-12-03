@@ -10,7 +10,6 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import SubBudgetConfigEntry
 from .const import (
-    BUDGET_TOTAL,
     CURRENCIES,
     CURRENCY_CHF,
     ENTRY_TYPES,
@@ -41,7 +40,7 @@ async def async_setup_entry(
             DraftSelect(m, "budget_currency", "budget_currency", lambda: CURRENCIES, CURRENCY_CHF, "mdi:currency-sign"),
             DraftSelect(
                 m, "budget_category", "budget_category",
-                lambda: [BUDGET_TOTAL, *EXPENSE_CATEGORIES], BUDGET_TOTAL, "mdi:shape-outline",
+                lambda: EXPENSE_CATEGORIES, EXPENSE_CATEGORIES[0], "mdi:shape-outline",
             ),
             MonthSelect(m),
         ]
