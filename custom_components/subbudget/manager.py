@@ -186,9 +186,10 @@ class SubBudgetManager:
 
         All bookings linked to the entry are summed per billing period (one
         bill or many purchases, e.g. food), and the last
-        ``VARIABLE_AVERAGE_OF`` periods are averaged. The running period only
-        counts once the entry is ticked off for it. ``estimate`` keeps the
-        entered amount; it is used until real payments exist.
+        ``VARIABLE_AVERAGE_OF`` completed periods are averaged. The running
+        period never counts: an envelope like food is ticked off at the start
+        of the month and filled during it. ``estimate`` keeps the entered
+        amount; it is used until a completed period with payments exists.
         """
         today = self.today()
         for sid, sub in list(self.subscriptions.items()):
@@ -196,14 +197,12 @@ class SubBudgetManager:
                 continue
             base = sub.estimate if sub.estimate is not None else sub.amount
             current = sub.period_key(today)
-            last_paid = self._state.get(sid, {}).get("last_paid")
-            settled = bool(last_paid) and sub.period_key(date.fromisoformat(last_paid)) == current
             periods: dict[tuple[int, int], float] = {}
             for t in self.transactions:
                 if t.subscription_id != sid or t.currency != sub.currency:
                     continue
                 key = sub.period_key(t.date)
-                if key < current or (key == current and settled):
+                if key < current:
                     periods[key] = periods.get(key, 0.0) + t.amount
             recent = [periods[k] for k in sorted(periods, reverse=True)[:VARIABLE_AVERAGE_OF]]
             self._known_real[sid] = bool(recent)
@@ -1138,14 +1137,10 @@ class SubBudgetManager:
                 t.amount for t in self.transactions
                 if t.subscription_id == sub.subentry_id and start <= t.date <= end
             ]
+            # The running month plans at least the estimate/average, also when
+            # ticked off early (food is ticked on the 1st and filled all month).
             spent = sum(real)
-            open_ = len(days) - done
-            if not days:
-                planned = spent
-            elif not done:
-                planned = max(spent, open_ * sub.amount)
-            else:
-                planned = (spent if real else done * sub.amount) + open_ * sub.amount
+            planned = max(spent, len(days) * sub.amount)
             fixed_planned += planned
             fixed_paid += spent if real else done * sub.amount
         variable: dict[str, float] = {}

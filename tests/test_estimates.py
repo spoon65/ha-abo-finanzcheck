@@ -75,3 +75,18 @@ async def test_envelope_and_best_match(hass: HomeAssistant, aioclient_mock: Aioh
     assert m.subscriptions["food"].amount == 200.0
     assert m.subscriptions["auto"].amount == 60.0
     assert hass.states.get("sensor.food_next_payment").attributes["badge"].startswith("🧾 Ø echte Zahlungen")
+
+
+async def test_envelope_ticked_early(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    """Food is ticked off on the 1st and filled during the month: plan and budget keep the estimate."""
+    entry = await _setup(hass, aioclient_mock, freezer)
+    m = entry.runtime_data
+    freezer.move_to("2026-12-28 08:00:00+00:00")
+    await hass.services.async_call(DOMAIN, "mark_paid", {"subscription": "Food"}, blocking=True)
+    await hass.async_block_till_done()
+    await _book(hass, 150.0, "Food", "food")
+    assert m.subscriptions["food"].amount == 1000.0
+    assert m.budget("CHF") == round(1000 + 300 + 900 / 12)
+    ov = m.month_overview("CHF")
+    # food max(150, 1000) + auto max(0, 300): the ticked envelope still plans the estimate
+    assert ov["fixed_planned"] == 1300.0 and ov["fixed_paid"] == 150.0

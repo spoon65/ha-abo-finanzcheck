@@ -164,9 +164,8 @@ async def test_variable_bill(hass: HomeAssistant, aioclient_mock: AiohttpClientM
     assert len(m.transactions) == count
     assert m.next_due("sub_strom").isoformat() == "2027-01-06"
     assert not any(i.startswith("Strom") for i in await _todo(hass))
-    # ticked off: the real amount replaces the estimate
-    assert m.subscriptions["sub_strom"].amount == 95.5
-    assert hass.states.get("sensor.strom_next_payment").attributes["badge"] == "🧾 Ø echte Zahlungen · Privatkonto"
+    # ticked off, but December is still running: still the estimate
+    assert m.subscriptions["sub_strom"].amount == 80.0
 
     # next month: tick first, book afterwards -> still linked; average of real payments
     freezer.move_to("2027-01-07 08:00:00+00:00")
@@ -174,18 +173,22 @@ async def test_variable_bill(hass: HomeAssistant, aioclient_mock: AiohttpClientM
     assert len(m.transactions) == count  # variable without amount: nothing booked
     await call(DOMAIN, "add_transaction", {"source": "acc_ubs", "amount": 104.5, "category": "utilities",
                                            "description": "Strom Dezember"}, return_response=True)
-    assert m.subscriptions["sub_strom"].amount == 100.0
+    # December is complete now: its real payment replaces the estimate
+    assert m.subscriptions["sub_strom"].amount == 95.5
+    assert hass.states.get("sensor.strom_next_payment").attributes["badge"] == "🧾 Ø echte Zahlungen · Privatkonto"
 
     # mark_paid with the actual amount books exactly that
     await call(DOMAIN, "mark_paid", {"subscription": "Strom", "amount": 90.0})
     last = m.transactions[-1]
     assert last.amount == 90.0 and last.subscription_id == "sub_strom"
-    # payments are summed per month (December 95.5, January 104.5 + 90), then averaged
-    assert m.subscriptions["sub_strom"].amount == 145.0
-
     # monthly average uses the real amounts, not the old estimate
     fixed = {i["name"]: i for i in hass.states.get("sensor.subbudget_fixed_costs_per_month").attributes["items"]}
-    assert fixed["Strom"]["amount"] == 145.0
+    assert fixed["Strom"]["amount"] == 95.5
+
+    # February: payments are summed per month (December 95.5, January 104.5 + 90), then averaged
+    freezer.move_to("2027-02-02 08:00:00+00:00")
+    m._refresh_variable()
+    assert m.subscriptions["sub_strom"].amount == 145.0
 
     # deleting a real payment recalculates the average
     await call(DOMAIN, "delete_transaction", {"transaction_id": last.id}, return_response=True)
