@@ -289,7 +289,7 @@ def build_dashboard(
                 {"type": "todo-list", "entity": ids.hub("todo", "open_payments"), "title": "✅ Offen (abhaken = bezahlt)"}
                 if ids.hub("todo", "open_payments") else None,
                 {"type": "horizontal-stack", "cards": gauges} if gauges else None,
-                {"type": "markdown", "title": "🎯 Budget: geplant vs. aktuell", "content": budget_md},
+                {"type": "markdown", "title": "📊 Monat im Griff", "content": budget_md},
             ]
             if c
         ],
@@ -339,7 +339,24 @@ def build_dashboard(
         "title": "Budget & Erfassung",
         "path": "budget",
         "icon": "mdi:pencil-plus",
-        "cards": [c for c in [form, budgets, {"type": "markdown", "title": "Kategorien", "content": budget_md}, tx_list] if c],
+        "cards": [
+            c
+            for c in [
+                form,
+                budgets,
+                {"type": "markdown", "title": "📊 Monat im Griff", "content": budget_md},
+                tx_list,
+                _entities(
+                    "💾 Sichern & Exportieren",
+                    [
+                        _press(ids.hub("button", "export"), "Export erstellen (CSV/JSON)", "Exportieren"),
+                        {"type": "section", "label": "Links kommen als Benachrichtigung. Gesichert ist alles auch im HA-Backup."},
+                    ]
+                    if ids.hub("button", "export") else [],
+                ),
+            ]
+            if c
+        ],
     }
 
     # -------------------------------------------------------- fixed costs
@@ -520,19 +537,45 @@ def _fixed_total(entity_id: str) -> str:
     )
 
 
+_BAR = (
+    "{% macro bar(p) %}{% set n = [[((p or 0) / 10) | round(0, 'floor') | int, 0] | max, 10] | min %}"
+    "{{ '▓' * n }}{{ '░' * (10 - n) }}{% endmacro %}"
+)
+_FLAGS = {"CHF": "🇨🇭", "THB": "🇹🇭"}
+
+
+def _month_block(entity_id: str, currency: str) -> str:
+    """One currency: fixed costs paid vs. planned, variable spending, what is left."""
+    body = (
+        "{% set o = state_attr('@E', 'month_overview') or {} %}"
+        "{% if o %}### @F @C\n\n| | | |\n|:--|--:|:--|\n"
+        "| 📌 Fixkosten bezahlt | {{ f(o.fixed_paid) }} / {{ f(o.fixed_planned) }} | "
+        "{% if o.fixed_planned %}{{ bar(o.fixed_percent) }} {{ '%.0f' % o.fixed_percent }}%{% else %}keine diesen Monat{% endif %} |\n"
+        "| 🛒 Variabel ausgegeben | {{ f(o.variable) }} | |\n"
+        "{% if o.budget %}"
+        "| 🎯 Budget verplant | {{ f(o.fixed_planned + o.variable) }} / {{ f(o.budget) }} | "
+        "{{ bar(o.used_percent) }} {{ '%.0f' % o.used_percent }}% "
+        "{% if o.used_percent >= 100 %}🔴{% elif o.used_percent >= 85 %}🟡{% else %}🟢{% endif %} |\n"
+        "{% if o.free >= 0 %}| **💚 Frei diesen Monat** | **{{ f(o.free) }}** | "
+        "{{ f(o.free_per_day) }} pro Tag, noch {{ o.days_left }} Tage |\n"
+        "{% else %}| **🔴 Über Budget** | **{{ f(-o.free) }}** | |\n{% endif %}"
+        "{% else %}| 🎯 Budget | – | kein Monatsbudget gesetzt (Tab Budget & Erfassung) |\n{% endif %}"
+        "{% if o.categories %}\n| Kategorie (ohne Fixkosten) | Ausgegeben | Budget | |\n|:--|--:|--:|:--|\n"
+        "{% for c in o.categories %}| {{ c.label }} | {{ f(c.spent) }} | "
+        "{{ f(c.budget) if c.budget else '–' }} | "
+        "{% if c.budget %}{{ bar(c.percent) }} {{ '%.0f' % c.percent }}%"
+        "{% if c.percent >= 100 %} 🔴{% endif %}{% endif %} |\n{% endfor %}{% endif %}"
+        "{% endif %}"
+    )
+    return body.replace("@E", entity_id).replace("@F", _FLAGS.get(currency, "")).replace("@C", currency)
+
+
 def _budget_markdown(ids: _Ids) -> str:
-    parts = []
-    for cur in CURRENCIES:
-        eid = ids.cur("sensor", cur, "budget_used")
-        if not eid:
-            continue
-        parts.append(
-            f"{{% set b = states['{eid}'].attributes if states['{eid}'] else {{}} %}}"
-            f"**{cur}**: {{{{ '%.2f' % (b.get('spent') or 0) }}}} von "
-            "{{ ('%.2f' % b.budget) if b.get('budget') else '–' }} gebucht, Prognose {{ '%.2f' % (b.get('forecast') or 0) }}\n\n"
-            "{% if b.get('categories') %}| Kategorie | Budget | Aktuell | Rest | % |\n|:--|--:|--:|--:|--:|\n"
-            "{% for k, v in b.categories.items() %}| {{ k }} | {{ '%.0f' % v.budget }} | {{ '%.2f' % v.spent }} | "
-            "{{ '%.2f' % v.remaining }} | {{ '%.0f' % v.percent }}% {% if v.percent >= 100 %}🔴{% elif v.percent >= 80 %}🟡{% else %}🟢{% endif %} |\n"
-            "{% endfor %}{% endif %}\n"
-        )
-    return "\n".join(parts) or "Noch keine Budgets."
+    parts = [
+        _month_block(eid, cur)
+        for cur in CURRENCIES
+        if (eid := ids.cur("sensor", cur, "budget_used"))
+    ]
+    if not parts:
+        return "Noch keine Konten."
+    return _FMT.format() + _BAR + "\n\n".join(parts)

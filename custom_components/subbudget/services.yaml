@@ -221,3 +221,4 @@ get_dashboard:
       selector:
         select:
           options: [basic, enhanced]
+export:

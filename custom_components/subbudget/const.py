@@ -92,6 +92,31 @@ INCOME_CATEGORIES: Final = [
     "other_income",
 ]
 CATEGORIES: Final = [*EXPENSE_CATEGORIES, *INCOME_CATEGORIES]
+# German labels for dashboard tables and exports (same as translations/de.json).
+CATEGORY_LABELS_DE: Final = {
+    "housing": "Wohnen & Miete",
+    "utilities": "Strom, Wasser & Energie",
+    "telecom": "Internet & Handy",
+    "insurance": "Versicherung",
+    "mobility": "Mobilität",
+    "health": "Gesundheit & Fitness",
+    "food": "Lebensmittel & Haushalt",
+    "streaming": "Streaming",
+    "software": "Software & Apps",
+    "loans": "Kredite & Raten",
+    "taxes": "Steuern & Gebühren",
+    "education": "Bildung & Kinder",
+    "savings": "Sparen & Vorsorge",
+    "other": "Sonstige Ausgaben",
+    "salary": "Lohn & Gehalt",
+    "side_income": "Nebeneinkommen",
+    "rental_income": "Mieteinnahmen",
+    "pension": "Rente & Pension",
+    "investment": "Zinsen & Dividenden",
+    "other_income": "Sonstige Einnahmen",
+    "transfer": "Überweisung",
+    "adjustment": "Saldo-Korrektur",
+}
 # Shown as one "Abos" line per currency in the fixed-cost plan.
 ABO_CATEGORIES: Final = ("streaming", "software")
 # Only used for bookings, not for subscriptions
@@ -119,6 +144,7 @@ SERVICE_ADD_SUBSCRIPTION: Final = "add_subscription"
 SERVICE_MARK_PAID: Final = "mark_paid"
 SERVICE_GET_TRANSACTIONS: Final = "get_transactions"
 SERVICE_SET_BUDGET: Final = "set_budget"
+SERVICE_EXPORT: Final = "export"
 SERVICE_GET_DASHBOARD: Final = "get_dashboard"
 
 # Max. bookings listed in a state attribute (recorder friendliness)

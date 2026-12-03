@@ -357,6 +357,9 @@
       },
       "save_budget": {
         "name": "Save budget"
+      },
+      "export": {
+        "name": "Export (CSV/JSON)"
       }
     },
     "calendar": {
@@ -699,6 +702,10 @@
           "description": "basic = core cards only; enhanced = flex-table-card and Mushroom (install both via HACS first)."
         }
       }
+    },
+    "export": {
+      "name": "Export",
+      "description": "Writes bookings, fixed costs and accounts as CSV (Excel) and all data as JSON to /config/www/subbudget and shows the download links as a notification. The previous export is replaced."
     }
   }
 }

@@ -117,6 +117,26 @@ data:
   payee: Fern
 ```
 
+## 📊 Monat im Griff (ab v2.6)
+
+Die Karte auf der Übersicht zeigt pro Währung, was diesen Monat Sache ist:
+
+- **Fixkosten bezahlt**: bezahlt von geplant (alle wiederkehrenden Ausgaben, die diesen Monat fällig sind)
+- **Variabel ausgegeben**: alle anderen Buchungen (ohne Überweisungen und Saldo-Korrekturen)
+- **Budget verplant** und **Frei diesen Monat**: Monatsbudget minus Fixkosten minus Variables, dazu der Betrag pro verbleibendem Tag
+- Kategorien auf Deutsch, mit Balken gegen das Kategorie-Budget (nur variable Ausgaben)
+
+Die Zahlen stehen als Attribut `month_overview` am Sensor „Budget genutzt“ der Währung.
+
+## 💾 Sichern und Exportieren (ab v2.6)
+
+- **Sichern**: Alle Daten liegen in `/config/.storage/` und sind in jedem Home-Assistant-Backup enthalten.
+- **Exportieren**: Knopf „Export erstellen“ (Tab Budget & Erfassung) oder Dienst `subbudget.export`.
+  Er schreibt `buchungen.csv`, `fixkosten.csv`, `konten.csv` (Excel, Trennzeichen `;`) und `daten.json`
+  nach `/config/www/subbudget/` und zeigt die Download-Links als Benachrichtigung.
+- Dateien unter `/local` sind ohne Login abrufbar. Darum bekommt jeder Export einen zufälligen Namen,
+  und der vorherige Export wird gelöscht. Links nicht weitergeben.
+
 ## 📱 Dashboard (ab v2.3)
 
 SubBudget bringt Formular-Entitäten mit, damit du im Dashboard erfassen kannst, ohne Helfer anzulegen:

@@ -417,3 +417,62 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     tpl = overview["cards"][1]["cards"][1]
     out = Template(tpl["primary"], hass).async_render({"entity": tpl["entity"]}, strict=True)
     assert out.endswith(" THB") and "'" in out, out
+
+
+async def test_month_overview_and_export(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory, tmp_path
+):
+    freezer.move_to("2026-12-03 08:00:00+00:00")
+    await hass.config.async_set_time_zone("UTC")
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    hass.config.config_dir = str(tmp_path)
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        DOMAIN, "add_subscription",
+        {"name": "Haushalt", "amount": 70000, "currency": "THB", "start_date": "2026-12-25", "payee": "Fern"},
+        blocking=True, return_response=True,
+    )
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "set_budget", {"currency": "THB", "amount": 100000}, blocking=True)
+    await hass.services.async_call(DOMAIN, "set_budget", {"currency": "THB", "amount": 5000, "category": "food"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "add_transaction", {"source": "acc_kb", "amount": 3000, "category": "food"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "add_transaction", {"source": "acc_kb", "amount": 500, "category": "mobility"}, blocking=True)
+    # Condo (12000, due 1 Dec) paid -> its booking counts as fixed, not variable
+    await hass.services.async_call(DOMAIN, "mark_paid", {"subscription": "Condo"}, blocking=True)
+    await hass.async_block_till_done()
+
+    o = hass.states.get("sensor.thb_budget_used").attributes["month_overview"]
+    assert o["fixed_planned"] == 82000 and o["fixed_paid"] == 12000 and o["fixed_open"] == 70000
+    assert o["variable"] == 3500
+    assert o["free"] == 100000 - 82000 - 3500
+    assert o["days_left"] == 29 and o["free_per_day"] == round(14500 / 29, 2)
+    cats = {c["category"]: c for c in o["categories"]}
+    assert cats["food"]["label"] == "Lebensmittel & Haushalt" and cats["food"]["percent"] == 60.0
+    assert cats["mobility"]["budget"] is None
+    chf = hass.states.get("sensor.chf_budget_used").attributes["month_overview"]
+    assert chf["budget"] is None and chf["free"] is None and chf["fixed_planned"] == 20
+
+    dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
+    from homeassistant.helpers.template import Template
+    card = next(c for c in dash["views"][0]["cards"] if c.get("title") == "📊 Monat im Griff")
+    out = Template(card["content"], hass).async_render(strict=True)
+    assert "Frei diesen Monat** | **14'500.00**" in out, out
+    assert "Lebensmittel & Haushalt" in out and "▓▓▓▓▓▓░░░░ 60%" in out
+    assert "kein Monatsbudget gesetzt" in out  # CHF
+
+    res = await hass.services.async_call(DOMAIN, "export", {}, blocking=True, return_response=True)
+    assert set(res["files"]) == {"buchungen.csv", "fixkosten.csv", "konten.csv", "daten.json"}
+    folder = tmp_path / "www" / "subbudget"
+    files = sorted(p.name for p in folder.iterdir())
+    assert len(files) == 4
+    bookings = next(folder.glob("*buchungen.csv")).read_text(encoding="utf-8")
+    assert bookings.startswith("﻿Datum;Text;Kategorie") and "Lebensmittel & Haushalt" in bookings
+    data = json.loads(next(folder.glob("*daten.json")).read_text(encoding="utf-8"))
+    assert len(data["transactions"]) == 3
+    # second export replaces the first
+    await hass.services.async_call(DOMAIN, "export", {}, blocking=True, return_response=True)
+    assert len(list(folder.iterdir())) == 4
+    assert sorted(p.name for p in folder.iterdir()) != files

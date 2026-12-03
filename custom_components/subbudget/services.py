@@ -39,6 +39,7 @@ from .const import (
     SERVICE_ADD_TRANSACTION,
     SERVICE_ADD_TRANSFER,
     SERVICE_DELETE_TRANSACTION,
+    SERVICE_EXPORT,
     SERVICE_GET_DASHBOARD,
     SERVICE_GET_TRANSACTIONS,
     SERVICE_MARK_PAID,
@@ -209,6 +210,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
         m = _manager(hass)
         await m.async_mark_paid(m.find_subscription(call.data[ATTR_SUBSCRIPTION]))
 
+    async def export(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_export()
+
     async def get_dashboard(call: ServiceCall) -> ServiceResponse:
         from .dashboard import build_dashboard  # noqa: PLC0415
 
@@ -262,6 +266,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(DOMAIN, SERVICE_SET_BUDGET, set_budget, SET_BUDGET_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_MARK_PAID, mark_paid, MARK_PAID_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_EXPORT, export, vol.Schema({}),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_GET_DASHBOARD, get_dashboard,
         vol.Schema({vol.Optional("style", default="basic"): vol.In(["basic", "enhanced"])}),

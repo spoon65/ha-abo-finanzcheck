@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+import csv
+import io
+import json
 import logging
+from pathlib import Path
+import secrets
 from typing import Any
 
 import aiohttp
@@ -22,6 +27,7 @@ from homeassistant.util.ulid import ulid_now
 
 from .const import (
     ABO_CATEGORIES,
+    CATEGORY_LABELS_DE,
     CURRENCIES,
     MONTHLY_FACTOR,
     EXPENSE_CATEGORIES,
@@ -879,6 +885,171 @@ class SubBudgetManager:
             "totals": totals,
             "converted": converted,
         }
+
+    # ------------------------------------------------------- month overview
+    def month_overview(self, currency: str) -> dict[str, Any]:
+        """This month in one currency: fixed costs, variable spending, what is left.
+
+        Fixed costs are all recurring expenses due this month (planned vs.
+        paid). Variable spending is every other booked expense (no transfers
+        or corrections). "free" is the monthly budget minus both.
+        """
+        today = self.today()
+        start = today.replace(day=1)
+        end = (start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        fixed_planned = fixed_paid = 0.0
+        for sub in self.subscriptions.values():
+            if sub.is_income or sub.currency != currency:
+                continue
+            last_paid = self.last_paid(sub.subentry_id)
+            for day in sub.occurrences(start, end):
+                fixed_planned += sub.amount
+                if last_paid is not None and last_paid >= day:
+                    fixed_paid += sub.amount
+        variable: dict[str, float] = {}
+        for t in self.transactions:
+            if (
+                t.currency == currency
+                and t.entry_type == TYPE_EXPENSE
+                and start <= t.date <= end
+                and t.subscription_id is None
+                and t.category not in NON_BUDGET_CATEGORIES
+            ):
+                variable[t.category] = variable.get(t.category, 0.0) + t.amount
+        variable_total = sum(variable.values())
+        budget = self.budget(currency)
+        days_left = (end - today).days + 1
+        free = round(budget - fixed_planned - variable_total, 2) if budget else None
+        cat_budgets = self.category_budgets(currency)
+        categories = []
+        for cat in sorted(set(variable) | set(cat_budgets), key=lambda c: -variable.get(c, 0.0)):
+            spent = round(variable.get(cat, 0.0), 2)
+            cbud = cat_budgets.get(cat)
+            categories.append(
+                {
+                    "category": cat,
+                    "label": CATEGORY_LABELS_DE.get(cat, cat),
+                    "spent": spent,
+                    "budget": cbud,
+                    "remaining": round(cbud - spent, 2) if cbud else None,
+                    "percent": round(spent / cbud * 100, 1) if cbud else None,
+                }
+            )
+        return {
+            "currency": currency,
+            "month": start.strftime("%Y-%m"),
+            "budget": budget,
+            "fixed_planned": round(fixed_planned, 2),
+            "fixed_paid": round(fixed_paid, 2),
+            "fixed_open": round(fixed_planned - fixed_paid, 2),
+            "fixed_percent": round(fixed_paid / fixed_planned * 100, 1) if fixed_planned else None,
+            "variable": round(variable_total, 2),
+            "used_percent": round((fixed_planned + variable_total) / budget * 100, 1) if budget else None,
+            "free": free,
+            "days_left": days_left,
+            "free_per_day": round(free / days_left, 2) if free is not None else None,
+            "categories": categories,
+        }
+
+    # ------------------------------------------------------------------ export
+    def export_data(self) -> dict[str, str]:
+        """All data as file name -> content (CSV for Excel with ';', plus JSON)."""
+
+        def table(header: list[str], rows: list[list[Any]]) -> str:
+            buf = io.StringIO()
+            writer = csv.writer(buf, delimiter=";", lineterminator="\r\n")
+            writer.writerow(header)
+            writer.writerows(rows)
+            # BOM so Excel opens umlauts correctly
+            return "\ufeff" + buf.getvalue()
+
+        def num(x: float | None) -> str:
+            return "" if x is None else f"{x:.2f}"
+
+        txs = sorted(self.transactions, key=lambda t: (t.date, t.id))
+        bookings = table(
+            ["Datum", "Text", "Kategorie", "Konto", "Karte", "Art", "Betrag", "Währung", "Original"],
+            [
+                [
+                    info["date"], info["text"], CATEGORY_LABELS_DE.get(t.category, t.category),
+                    info["account"] or "", info["card"] or "",
+                    "Einnahme" if t.entry_type == TYPE_INCOME else "Ausgabe",
+                    num(t.signed), t.currency, info.get("original", ""),
+                ]
+                for t in txs
+                for info in [self.transaction_info(t)]
+            ],
+        )
+        plan = self.fixed_cost_plan()
+        fixed = table(
+            ["Posten", "Gruppe", "Intervall", "Betrag", "Währung", "Pro Monat", "Monate",
+             "Nächste Fälligkeit", "An", "Von", "Kategorie", "Status"],
+            [
+                [
+                    i["name"], "monatlich" if i["group"] == "monthly" else "jährlich", i["interval"],
+                    num(i["amount"]), i["currency"], num(i["per_month"]),
+                    ",".join(str(mo) for mo in i["months"]), i["next_due"], i["payee"] or "",
+                    i["paid_from"] or "", CATEGORY_LABELS_DE.get(i["category"], i["category"]), i["status"],
+                ]
+                for i in plan["items"]
+            ],
+        )
+        accounts = table(
+            ["Bank", "Konto", "Währung", "Kontostand"],
+            [
+                [self.banks[a.bank_id].name if a.bank_id in self.banks else "", a.name, a.currency,
+                 num(self.balance(aid))]
+                for aid, a in self.accounts.items()
+            ],
+        )
+        raw = {
+            "exported": dt_util.now().isoformat(),
+            "budgets": self.budgets,
+            "accounts": [
+                {"id": aid, "bank": self.banks[a.bank_id].name if a.bank_id in self.banks else None,
+                 "name": a.name, "currency": a.currency, "balance": self.balance(aid)}
+                for aid, a in self.accounts.items()
+            ],
+            "cards": [{"id": cid, "name": c.name} for cid, c in self.cards.items()],
+            "subscriptions": plan["items"],
+            "schedule": self._state,
+            "transactions": [t.as_dict() for t in txs],
+        }
+        return {
+            "buchungen.csv": bookings,
+            "fixkosten.csv": fixed,
+            "konten.csv": accounts,
+            "daten.json": json.dumps(raw, ensure_ascii=False, indent=2, default=str),
+        }
+
+    async def async_export(self) -> dict[str, Any]:
+        """Write the export to /config/www/subbudget and return download links.
+
+        Files under /local are served without login, so every export gets a
+        new random name and the previous export is removed.
+        """
+        files = self.export_data()
+        folder = Path(self.hass.config.path("www", "subbudget"))
+        prefix = f"{self.today().isoformat()}-{secrets.token_hex(8)}"
+
+        def write() -> None:
+            folder.mkdir(parents=True, exist_ok=True)
+            for old in folder.glob("*-subbudget-*"):
+                old.unlink(missing_ok=True)
+            for name, content in files.items():
+                (folder / f"{prefix}-subbudget-{name}").write_text(content, encoding="utf-8")
+
+        await self.hass.async_add_executor_job(write)
+        links = {name: f"/local/subbudget/{prefix}-subbudget-{name}" for name in files}
+        persistent_notification.async_create(
+            self.hass,
+            "Export fertig. Zum Herunterladen anklicken:\n\n"
+            + "\n".join(f"- [{name}]({url})" for name, url in links.items())
+            + "\n\nDie Links gelten bis zum nächsten Export.",
+            title="SubBudget Export",
+            notification_id=f"{DOMAIN}_export",
+        )
+        return {"folder": str(folder), "files": links}
 
     # -------------------------------------------------------------- scheduled
     async def async_midnight(self, now: datetime | None = None) -> None:

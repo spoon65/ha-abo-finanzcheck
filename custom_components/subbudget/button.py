@@ -28,6 +28,7 @@ async def async_setup_entry(
             FormButton(manager, "save_booking", "mdi:content-save"),
             FormButton(manager, "save_subscription", "mdi:repeat"),
             FormButton(manager, "save_budget", "mdi:wallet"),
+            ExportButton(manager),
         ]
     )
     for sid, sub in manager.subscriptions.items():
@@ -82,3 +83,15 @@ class FormButton(SubBudgetEntity, ButtonEntity):
                     data=MappingProxyType(data), subentry_type=SUBENTRY_TYPE, title=title, unique_id=None
                 ),
             )
+
+
+class ExportButton(SubBudgetEntity, ButtonEntity):
+    """Export bookings, fixed costs and accounts as CSV/JSON (links as notification)."""
+
+    _attr_icon = "mdi:file-export"
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "export")
+
+    async def async_press(self) -> None:
+        await self.manager.async_export()

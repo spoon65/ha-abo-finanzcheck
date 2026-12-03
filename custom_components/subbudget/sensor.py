@@ -322,6 +322,7 @@ class BudgetUsedSensor(SubBudgetEntity, SensorEntity):
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_suggested_display_precision = 0
     _attr_icon = "mdi:chart-donut"
+    _unrecorded_attributes = frozenset({"categories", "month_overview"})
 
     def __init__(self, manager: SubBudgetManager, account: str) -> None:
         super().__init__(manager, "budget_used", account=account)
@@ -341,7 +342,10 @@ class BudgetUsedSensor(SubBudgetEntity, SensorEntity):
         status = self._status()
         if status is None:
             return None
-        return {"currency": self._currency, **status}
+        attrs = {"currency": self._currency, **status}
+        if self._filter is not None:
+            attrs["month_overview"] = self.manager.month_overview(self._filter)
+        return attrs
 
 
 # ------------------------------------------------------- accounts & bookings
