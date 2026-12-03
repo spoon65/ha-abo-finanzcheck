@@ -111,7 +111,7 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     await hass.async_block_till_done()
     # actual = booked (nothing yet), forecast includes Swisscom still due
     assert val("chf_budget_remaining") == 1000.0
-    assert val("chf_budget_used") == 0.0
+    assert val("chf_budget_used") == 6.0  # Swisscom 60 still due this month
     assert hass.states.get("sensor.chf_budget_used").attributes["forecast"] == 60.0
 
     # open payments to-do list

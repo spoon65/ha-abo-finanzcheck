@@ -929,6 +929,24 @@ class SubBudgetManager:
         self.signal()
 
     # ------------------------------------------------------- month overview
+    def budget_used_percent(self, currency: str | None, target: str) -> float | None:
+        """Planned use of the monthly budget (fixed costs due + variable spending).
+
+        ``currency`` None = both currencies converted into ``target``.
+        """
+        if currency is not None:
+            return self.month_overview(currency)["used_percent"]
+        used = budget = 0.0
+        for cur in (CURRENCY_CHF, CURRENCY_THB):
+            ov = self.month_overview(cur)
+            u = self.convert(ov["fixed_planned"] + ov["variable"], cur, target)
+            b = self.convert(ov["budget"] or 0, cur, target)
+            if u is None or b is None:
+                return None
+            used += u
+            budget += b
+        return round(used / budget * 100, 1) if budget else None
+
     def month_overview(self, currency: str) -> dict[str, Any]:
         """This month in one currency: fixed costs, variable spending, what is left.
 

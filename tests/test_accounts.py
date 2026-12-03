@@ -237,7 +237,9 @@ async def test_budgets(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker,
 
     assert val(hass, "number.chf_monthly_budget") == 1000.0
     assert val(hass, "sensor.chf_budget_remaining") == 960.0
-    assert val(hass, "sensor.chf_budget_used") == 4.0
+    # planned use like "Monat im Griff": booked 40 + Netflix 20 still due
+    assert val(hass, "sensor.chf_budget_used") == 6.0
+    assert hass.states.get("sensor.chf_budget_used").attributes["booked_percent"] == 4.0
     used = hass.states.get("sensor.chf_budget_used").attributes
     assert used["categories"]["food"] == {"budget": 100.0, "spent": 40.0, "forecast": 40.0, "remaining": 60.0, "percent": 40.0}
     # Netflix (20 CHF on 5.12.) still due -> forecast
@@ -246,7 +248,8 @@ async def test_budgets(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker,
     # total in CHF: budget 1000 + 500, spent 40 + 100
     assert val(hass, "sensor.gesamt_budget_remaining") == 1360.0
     tot = hass.states.get("sensor.gesamt_budget_used")
-    assert float(tot.state) == round(140 / 1500 * 100, 1)
+    # gauge: CHF 40 + 20 planned, THB 4000 + Condo 12000 (=400 CHF) against 1500
+    assert float(tot.state) == round(460 / 1500 * 100, 1)
 
     # 0 removes a category budget; dashboard number still works
     await hass.services.async_call(DOMAIN, "set_budget", {"currency": "CHF", "amount": 0, "category": "food"}, blocking=True)

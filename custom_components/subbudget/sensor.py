@@ -334,15 +334,16 @@ class BudgetUsedSensor(SubBudgetEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        status = self._status()
-        return None if status is None else status["percent"]
+        # Same figure as "Budget verplant" in "Monat im Griff":
+        # fixed costs due this month + variable spending, against the budget.
+        return self.manager.budget_used_percent(self._filter, self._currency)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         status = self._status()
         if status is None:
             return None
-        attrs = {"currency": self._currency, **status}
+        attrs = {"currency": self._currency, **status, "booked_percent": status["percent"]}
         if self._filter is not None:
             attrs["month_overview"] = self.manager.month_overview(self._filter)
         return attrs
