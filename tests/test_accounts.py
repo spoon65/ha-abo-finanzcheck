@@ -389,6 +389,14 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
     from homeassistant.helpers.template import Template
     view = next(v for v in dash["views"] if v["path"] == "fixkosten")
-    out = [Template(c["content"], hass).async_render(strict=True) for sec in view["sections"] for c in sec["cards"]]
-    assert "Krankenkasse" in out[0] and "Okt" in out[0] and "Haushalt" in out[1] and "Fern" in out[1]
-    assert "70'000.00" in out[2], out[2]
+    out = {
+        (sec["cards"][0]["heading"], c["title"]): Template(c["content"], hass).async_render(strict=True)
+        for sec in view["sections"] for c in sec["cards"] if c["type"] == "markdown"
+    }
+    thb_year, thb_month = out[("🇹🇭 THB", "📆 Jährlich")], out[("🇹🇭 THB", "🔁 Monatlich")]
+    assert "Krankenkasse" in thb_year and "Okt" in thb_year and "Versicherung CH" not in thb_year
+    assert "Haushalt" in thb_month and "Fern" in thb_month
+    chf_month = out[("🇨🇭 CHF", "🔁 Monatlich")]
+    assert "Netflix" not in chf_month and "Abos (1, Ø pro Monat) | 20.00" in chf_month, chf_month
+    assert "70'000.00" in out[("🌍 Gesamt", "Umgerechnet")]
+    assert st.attributes["abos"] == {"CHF": {"count": 1, "per_month": 20.0, "planned_month": 20.0, "status": "open"}}

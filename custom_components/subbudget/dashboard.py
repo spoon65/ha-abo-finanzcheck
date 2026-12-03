@@ -229,15 +229,25 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
             "type": "sections",
             "max_columns": 3,
             "sections": [
-                {"type": "grid", "cards": [
-                    {"type": "markdown", "title": "📆 Jährliche Posten", "content": _fixed_table(fixed, "yearly")},
-                ]},
-                {"type": "grid", "cards": [
-                    {"type": "markdown", "title": "🔁 Monatliche Posten", "content": _fixed_table(fixed, "monthly")},
-                ]},
-                {"type": "grid", "cards": [
-                    {"type": "markdown", "title": "Σ Zusammenfassung", "content": _fixed_summary(fixed)},
-                ]},
+                *(
+                    {
+                        "type": "grid",
+                        "cards": [
+                            {"type": "heading", "heading": f"{flag} {cur}"},
+                            {"type": "markdown", "title": "📆 Jährlich", "content": _fixed_table(fixed, "yearly", cur)},
+                            {"type": "markdown", "title": "🔁 Monatlich", "content": _fixed_table(fixed, "monthly", cur)},
+                            {"type": "markdown", "title": f"Σ {cur}", "content": _fixed_summary(fixed, cur)},
+                        ],
+                    }
+                    for cur, flag in (("CHF", "🇨🇭"), ("THB", "🇹🇭"))
+                ),
+                {
+                    "type": "grid",
+                    "cards": [
+                        {"type": "heading", "heading": "🌍 Gesamt"},
+                        {"type": "markdown", "title": "Umgerechnet", "content": _fixed_total(fixed)},
+                    ],
+                },
             ],
         }
         if fixed
@@ -313,8 +323,12 @@ _MONTHS = "['', 'Jan', 'Feb', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug', 'S
 _STATUS = "{'paid': '✅', 'open': '⏳', 'overdue': '⚠️', 'none': '–'}"
 
 
-def _fixed_table(entity_id: str, group: str) -> str:
-    """Markdown table of the fixed-cost items of one group (yearly / monthly)."""
+def _fixed_table(entity_id: str, group: str, currency: str) -> str:
+    """Markdown table of one currency's fixed-cost items of one group.
+
+    Subscriptions (streaming/software) are left out here and shown as a
+    single "Abos" line in the monthly table.
+    """
     yearly = group == "yearly"
     head = "| Monat | Posten | Betrag | An / von | |\n|:--|:--|--:|:--|:-:|\n" if yearly else (
         "| Posten | Betrag | An / von | |\n|:--|--:|:--|:-:|\n"
@@ -323,43 +337,55 @@ def _fixed_table(entity_id: str, group: str) -> str:
         "{% for mo in i.months %}{{ mn[mo] }}{% if not loop.last %}, {% endif %}{% endfor %} | "
         if yearly else ""
     )
+    abo_row = "" if yearly else (
+        f"{{% set ab = (state_attr('{entity_id}', 'abos') or {{}}).get('{currency}') %}}"
+        "{% if ab %}| Abos ({{ ab.count }}, Ø pro Monat) | {{ f(ab.per_month) }} | – | {{ st[ab.status] }} |\n{% endif %}"
+    )
     return (
         _FMT.format()
         + f"{{% set mn = {_MONTHS} %}}{{% set st = {_STATUS} %}}"
-        f"{{% set items = (state_attr('{entity_id}', 'items') or []) | selectattr('group', 'eq', '{group}') | list %}}"
-        f"{{% if items %}}{head}"
-        "{% for i in items %}| " + month_col +
-        "{{ i.name }} | {{ f(i.amount) }} {{ i.currency }} | "
-        "{{ i.get('payee') or i.get('paid_from') or '–' }} | {{ st[i.status] }} |\n{% endfor %}"
-        + ("\n✅ bezahlt · ⏳ offen · ⚠️ überfällig (dieses Jahr)" if yearly else "\n✅ bezahlt · ⏳ offen · ⚠️ überfällig (diesen Monat)")
-        + ("{% else %}Noch keine Jahresposten. Lege ein Abo mit Intervall jährlich an.{% endif %}" if yearly
-           else "{% else %}Noch keine Monatsposten.{% endif %}")
+        f"{{% set items = (state_attr('{entity_id}', 'items') or []) | selectattr('group', 'eq', '{group}')"
+        f" | selectattr('currency', 'eq', '{currency}') | rejectattr('abo') | list %}}"
+        + ("" if yearly else f"{{% set has_abos = (state_attr('{entity_id}', 'abos') or {{}}).get('{currency}') %}}")
+        + ("{% if items %}" if yearly else "{% if items or has_abos %}")
+        + head
+        + "{% for i in items %}| " + month_col
+        + "{{ i.name }} | {{ f(i.amount) }} | {{ i.get('payee') or i.get('paid_from') or '–' }} | {{ st[i.status] }} |\n{% endfor %}"
+        + abo_row
+        + "{% else %}Keine Posten.{% endif %}"
     )
 
 
-def _fixed_summary(entity_id: str) -> str:
-    """Totals per currency, payees and everything converted."""
+def _fixed_summary(entity_id: str, currency: str) -> str:
+    """Totals of one currency."""
     return (
         _FMT.format()
-        + f"{{% set t = state_attr('{entity_id}', 'totals') or {{}} %}}"
-        f"{{% set c = state_attr('{entity_id}', 'converted') or {{}} %}}"
-        f"{{% set py = state_attr('{entity_id}', 'payees') or {{}} %}}"
-        "{% for cur in ['CHF', 'THB'] %}{% set x = t.get(cur) %}{% if x and x.per_year %}"
-        "**{{ cur }}**\n\n| | |\n|:--|--:|\n"
+        + f"{{% set x = (state_attr('{entity_id}', 'totals') or {{}}).get('{currency}') %}}"
+        "{% if x and x.per_year %}| | |\n|:--|--:|\n"
         "| Monatlich fix | {{ f(x.monthly) }} |\n"
         "| Jahresposten | {{ f(x.yearly) }} / Jahr |\n"
-        "| Pro Monat (inkl. Jahresposten umgelegt) | {{ f(x.per_month) }} |\n"
-        "| Pro Jahr | {{ f(x.per_year) }} |\n"
+        "| **Pro Monat** (Jahresposten umgelegt) | **{{ f(x.per_month) }}** |\n"
+        "| **Pro Jahr** | **{{ f(x.per_year) }}** |\n"
         "| Diesen Monat bezahlt | {{ f(x.paid_month) }} von {{ f(x.planned_month) }} |\n"
-        "| Dieses Jahr bezahlt | {{ f(x.paid_year) }} von {{ f(x.planned_year) }} |\n\n"
-        "{% endif %}{% endfor %}"
-        "{% if py %}**Empfänger (pro Monat)**\n\n{% for name, v in py.items() %}"
-        "- {{ name }}: {% for cur, val in v.items() if val %}{{ f(val) }} {{ cur }}{% if not loop.last %} + {% endif %}{% endfor %}\n"
-        "{% endfor %}\n{% endif %}"
-        "{% if c.get('CHF') and c.CHF.per_year is not none %}**Gesamt umgerechnet**\n\n| | CHF | THB |\n|:--|--:|--:|\n"
+        "| Dieses Jahr bezahlt | {{ f(x.paid_year) }} von {{ f(x.planned_year) }} |\n"
+        "{% else %}Keine Fixkosten.{% endif %}"
+    )
+
+
+def _fixed_total(entity_id: str) -> str:
+    """Payees and everything converted."""
+    return (
+        _FMT.format()
+        + f"{{% set c = state_attr('{entity_id}', 'converted') or {{}} %}}"
+        f"{{% set py = state_attr('{entity_id}', 'payees') or {{}} %}}"
+        "{% if c.get('CHF') and c.CHF.per_year is not none %}| | CHF | THB |\n|:--|--:|--:|\n"
         "| Pro Monat | {{ f(c.CHF.per_month) }} | {{ f(c.THB.per_month) }} |\n"
         "| Pro Jahr | {{ f(c.CHF.per_year) }} | {{ f(c.THB.per_year) }} |\n"
         "{% else %}Noch keine Fixkosten erfasst.{% endif %}"
+        "{% if py %}\n\n**Empfänger (pro Monat, Jahresposten umgelegt)**\n\n{% for name, v in py.items() %}"
+        "- {{ name }}: {% for cur, val in v.items() if val %}{{ f(val) }} {{ cur }}{% if not loop.last %} + {% endif %}{% endfor %}\n"
+        "{% endfor %}{% endif %}"
+        "\n\n✅ bezahlt · ⏳ offen · ⚠️ überfällig"
     )
 
 

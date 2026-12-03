@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from .const import (
+    ABO_CATEGORIES,
     CURRENCIES,
     MONTHLY_FACTOR,
     EXPENSE_CATEGORIES,
@@ -745,6 +746,7 @@ class SubBudgetManager:
         month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
         year_start, year_end = date(today.year, 1, 1), date(today.year, 12, 31)
         items: list[dict[str, Any]] = []
+        abos = {cur: {"count": 0, "per_month": 0.0, "planned_month": 0.0, "statuses": set()} for cur in CURRENCIES}
         totals = {
             cur: dict.fromkeys(
                 ("monthly", "yearly", "per_month", "per_year", "planned_month",
@@ -772,6 +774,13 @@ class SubBudgetManager:
                 return "overdue" if any(d < today and not paid(d) for d in dates) else "open"
 
             is_monthly = MONTHLY_FACTOR[sub.interval] >= 1
+            is_abo = sub.category in ABO_CATEGORIES
+            if is_abo:
+                grp = abos[sub.currency]
+                grp["count"] += 1
+                grp["per_month"] += sub.monthly_amount
+                grp["planned_month"] += sub.amount * len(month_dates)
+                grp["statuses"].add(status(month_dates))
             t = totals[sub.currency]
             t["monthly" if is_monthly else "yearly"] += sub.monthly_amount * (1 if is_monthly else 12)
             t["per_month"] += sub.monthly_amount
@@ -799,6 +808,7 @@ class SubBudgetManager:
                     "paid_from": self.source_label(sub.payment_source),
                     "category": sub.category,
                     "status": status(month_dates if is_monthly else year_dates),
+                    "abo": is_abo,
                 }
             )
         items.sort(key=lambda i: (i["group"], i["months"][:1] or [13], i["name"].lower()))
@@ -820,8 +830,20 @@ class SubBudgetManager:
             if item["payee"]:
                 per = payees.setdefault(item["payee"], dict.fromkeys(CURRENCIES, 0.0))
                 per[item["currency"]] = round(per[item["currency"]] + item["per_month"], 2)
+        abo_groups = {}
+        for cur, grp in abos.items():
+            if not grp["count"]:
+                continue
+            sts = grp["statuses"]
+            abo_groups[cur] = {
+                "count": grp["count"],
+                "per_month": round(grp["per_month"], 2),
+                "planned_month": round(grp["planned_month"], 2),
+                "status": next((s for s in ("overdue", "open", "paid") if s in sts), "none"),
+            }
         return {
             "month": today.strftime("%Y-%m"),
+            "abos": abo_groups,
             "year": today.year,
             "items": items,
             "payees": payees,

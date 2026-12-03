@@ -105,7 +105,7 @@ Fixkosten sind einfach Abos/Daueraufträge, egal ob monatlich (z. B. Haushaltsge
 
 - das optionale Feld **Empfänger** (z. B. „Fern“), damit Überweisungen an eine Person gruppiert werden;
 - den Sensor `sensor.subbudget_fixed_costs_per_month`. Sein Wert sind die Fixkosten pro Monat, Jahresposten auf den Monat umgelegt und in die Hauptwährung umgerechnet. Die Attribute enthalten alle Posten (mit Fälligkeitsmonaten und Status bezahlt/offen/überfällig), die Summen pro Währung (monatlich, jährlich, geplant vs. bezahlt in diesem Monat und Jahr), die Summen pro Empfänger und das umgerechnete Total;
-- den Dashboard-Tab **Fixkosten** mit den Tabellen „Jährliche Posten“ und „Monatliche Posten“ sowie einer Zusammenfassung wie in einer Haushalts-Tabelle.
+- den Dashboard-Tab **Fixkosten**, getrennt nach CHF und THB, je mit „Jährlich“, „Monatlich“ und Summen, plus das umgerechnete Total. Abos der Kategorien Streaming und Software erscheinen dort als **eine** Zeile „Abos“ pro Währung (Ø pro Monat), einzeln bleiben sie für Fälligkeiten und Abhaken erhalten.
 
 ```yaml
 action: subbudget.add_subscription

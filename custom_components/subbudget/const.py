@@ -92,6 +92,8 @@ INCOME_CATEGORIES: Final = [
     "other_income",
 ]
 CATEGORIES: Final = [*EXPENSE_CATEGORIES, *INCOME_CATEGORIES]
+# Shown as one "Abos" line per currency in the fixed-cost plan.
+ABO_CATEGORIES: Final = ("streaming", "software")
 # Only used for bookings, not for subscriptions
 CATEGORY_TRANSFER: Final = "transfer"
 CATEGORY_ADJUSTMENT: Final = "adjustment"
