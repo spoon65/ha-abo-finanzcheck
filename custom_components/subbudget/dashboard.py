@@ -14,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import slugify
 
 from .export import FLAGS_URL
-from .const import CURRENCIES, DOMAIN, INTERVAL_LABELS_DE
+from .const import CONF_NOTIFY_ACTION, CURRENCIES, DOMAIN, INTERVAL_LABELS_DE
 from .entity import ACCOUNT_TOTAL
 from .manager import SubBudgetManager
 
@@ -80,6 +80,7 @@ def _edit_card(ids: Any, title: str, booking: bool = False) -> dict[str, Any] | 
             _row(ids.hub("text", "form_description"), "Name"),
             _row(ids.hub("date", "form_date"), "Nächste Fälligkeit"),
             _row(ids.hub("select", "form_interval"), "Intervall"),
+            _row(ids.hub("number", "form_reminder_days"), "Erinnerung (Tage vorher)"),
         ]
     )
     return _entities(
@@ -450,6 +451,10 @@ def build_dashboard(
 
     # -------------------------------------------------------- fixed costs
     fixed = ids.hub("sensor", "fixed_costs")
+    notify_label = (
+        m.entry.options.get(CONF_NOTIFY_ACTION)
+        or "nichts eingestellt (Integration → Konfigurieren → Benachrichtigungs-Ziel)"
+    )
     fixed_view = (
         {
             "title": "Fixkosten",
@@ -462,10 +467,20 @@ def build_dashboard(
                 {
                     "type": "grid",
                     "column_span": 2,
-                    "cards": [
+                    "cards": [c for c in [
                         {"type": "markdown", "title": "📆 Fixkosten im Überblick", "content": _fixed_overview(fixed)},
                         {"type": "markdown", "title": "📅 Als Nächstes fällig", "content": _fixed_next(fixed)},
-                    ],
+                        _entities(
+                            "🔔 Erinnerungen",
+                            [
+                                {"type": "section", "label": f"Push an: {notify_label}"},
+                                _press(ids.hub("button", "test_notify"), "Testnachricht senden", "Senden", "mdi:bell-ring"),
+                                _press(ids.hub("button", "check_reminders"), "Fällige jetzt prüfen", "Prüfen", "mdi:bell-check"),
+                                {"type": "section", "label": "Wie viele Tage vorher: pro Posten rechts unter Bearbeiten (0 = keine Erinnerung). Erinnert wird zusätzlich am Fälligkeitstag und solange überfällig."},
+                            ]
+                            if ids.hub("button", "test_notify") else [],
+                        ),
+                    ] if c],
                 },
                 _section([
                     _edit_card(ids, "✏️ Posten bearbeiten"),

@@ -33,6 +33,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             CheckRemindersButton(manager),
+            FormButton(manager, "test_notify", "mdi:bell-ring"),
             FormButton(manager, "save_booking", "mdi:content-save"),
             FormButton(manager, "save_subscription", "mdi:repeat"),
             FormButton(manager, "save_budget", "mdi:wallet"),
@@ -87,6 +88,8 @@ class FormButton(SubBudgetEntity, ButtonEntity):
             await m.async_save_edit()
         elif self._key == "delete_edit":
             await m.async_delete_edit()
+        elif self._key == "test_notify":
+            await m.async_test_notify()
         else:
             title, data = m.submit_subscription_data()
             for key in ("amount", "description", "date", "edit"):

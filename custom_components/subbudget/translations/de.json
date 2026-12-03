@@ -7,14 +7,14 @@
         "data": {
           "base_currency": "Hauptwährung",
           "reminder_time": "Uhrzeit für Erinnerungen",
-          "notify_action": "Benachrichtigungs-Aktion (optional)",
+          "notify_action": "Benachrichtigungs-Ziel(e) (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
           "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)",
           "rate_entity": "Wechselkurs-Sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
-          "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
+          "notify_action": "Notify-Entität oder -Aktion, mehrere mit Komma, z. B. notify.ntfy_finanzen oder notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
           "manual_rate": "Übersteuert den Sensor. Leer = Kurs-Sensor (Fallback: EZB-Kurs von frankfurter.dev).",
           "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet).",
@@ -37,14 +37,14 @@
         "data": {
           "base_currency": "Hauptwährung",
           "reminder_time": "Uhrzeit für Erinnerungen",
-          "notify_action": "Benachrichtigungs-Aktion (optional)",
+          "notify_action": "Benachrichtigungs-Ziel(e) (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
           "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)",
           "rate_entity": "Wechselkurs-Sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
-          "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
+          "notify_action": "Notify-Entität oder -Aktion, mehrere mit Komma, z. B. notify.ntfy_finanzen oder notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
           "manual_rate": "Übersteuert den Sensor. Leer = Kurs-Sensor (Fallback: EZB-Kurs von frankfurter.dev).",
           "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet).",
@@ -366,6 +366,9 @@
       },
       "delete_edit": {
         "name": "Löschen"
+      },
+      "test_notify": {
+        "name": "Testnachricht senden"
       }
     },
     "calendar": {
@@ -382,6 +385,9 @@
       },
       "budget_amount": {
         "name": "Budget Betrag"
+      },
+      "form_reminder_days": {
+        "name": "Erinnerung Tage vorher"
       }
     },
     "todo": {

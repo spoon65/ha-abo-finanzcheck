@@ -8,7 +8,7 @@ Custom Integration, die dich an Abos und wiederkehrende Zahlungen erinnert, in *
 - Pro Abo: Betrag, Währung (CHF/THB), Intervall (wöchentlich bis jährlich), Fälligkeit, Kategorie, Vorlauf für die Erinnerung, Notizen.
 - **Automatisch abgebucht** (Lastschrift): Das Datum springt nach der Fälligkeit von selbst weiter. **Manuell**: Du drückst „Als bezahlt markieren“, bis dahin kommt täglich eine Erinnerung an die Überfälligkeit.
 - **Erinnerungen** X Tage vorher und am Fälligkeitstag, als
-  - Push über eine `notify.*`-Aktion (z. B. Companion-App),
+  - Push an ein oder mehrere Ziele (mit Komma getrennt): **notify-Entitäten wie ntfy** (`notify.coco_info`) oder klassische `notify.*`-Aktionen (Companion-App). Einstellen unter Integration → Konfigurieren; im Tab **Fixkosten** gibt es „Testnachricht senden“ und pro Posten „Erinnerung (Tage vorher)“, 0 = aus. Funktioniert für Abos und Fixkosten gleich, ohne zusätzliche Entitäten pro Posten,
   - persistente HA-Benachrichtigung,
   - Event `subbudget_payment_due` für eigene Automationen.
 - **Summen** für Monat und Jahr, jeweils in CHF *und* THB, aufgeschlüsselt nach Kategorie (Attribut `by_category`).

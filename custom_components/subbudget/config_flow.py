@@ -85,11 +85,17 @@ def _settings_schema() -> vol.Schema:
 
 def _validate_settings(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str, str]:
     errors: dict[str, str] = {}
-    if action := user_input.get(CONF_NOTIFY_ACTION):
-        if not _NOTIFY_RE.match(action):
+    if raw := user_input.get(CONF_NOTIFY_ACTION):
+        targets = [t.strip() for t in raw.split(",") if t.strip()]
+        if not all(_NOTIFY_RE.match(t) for t in targets):
             errors[CONF_NOTIFY_ACTION] = "invalid_notify"
-        elif not hass.services.has_service("notify", action.split(".", 1)[1]):
+        elif not all(
+            hass.states.get(t) is not None or hass.services.has_service("notify", t.split(".", 1)[1])
+            for t in targets
+        ):
             errors[CONF_NOTIFY_ACTION] = "notify_not_found"
+        else:
+            user_input[CONF_NOTIFY_ACTION] = ", ".join(targets)
     return errors
 
 

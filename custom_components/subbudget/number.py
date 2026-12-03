@@ -23,6 +23,7 @@ async def async_setup_entry(
             *(BudgetNumber(manager, cur) for cur in CURRENCIES),
             DraftNumber(manager, "form_amount", "amount", "mdi:cash"),
             DraftNumber(manager, "budget_amount", "budget_amount", "mdi:wallet-plus"),
+            ReminderDaysNumber(manager),
         ]
     )
 
@@ -67,3 +68,19 @@ class DraftNumber(SubBudgetEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         self.manager.set_draft(self._draft_key, value)
+
+
+class ReminderDaysNumber(DraftNumber):
+    """Reminder lead time of the chosen fixed cost (0 = no reminders)."""
+
+    _attr_native_max_value = 60
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "d"
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "form_reminder_days", "reminder_days", "mdi:bell-ring-outline")
+
+    @property
+    def native_value(self) -> float:
+        value = self.manager.draft.get("reminder_days")
+        return 0 if value is None else value

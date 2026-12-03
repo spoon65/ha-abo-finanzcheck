@@ -15,12 +15,13 @@ import pytest
 from custom_components.subbudget.const import DOMAIN, RATE_API_URL
 
 
-def _entry() -> MockConfigEntry:
+def _entry(**options) -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN,
         title="SubBudget",
         data={},
-        options={"reminder_time": "09:00:00", "persistent_notification": False, "rate_entity": "sensor.chf_thb_kurs"},
+        options={"reminder_time": "09:00:00", "persistent_notification": False, "rate_entity": "sensor.chf_thb_kurs",
+                 **options},
         subentries_data=[
             ConfigSubentryData(subentry_id="bank_ubs", subentry_type="bank", title="UBS", unique_id=None, data={}),
             ConfigSubentryData(subentry_id="bank_kb", subentry_type="bank", title="Kbank", unique_id=None, data={}),
@@ -612,3 +613,64 @@ async def test_dashboard_edit(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await call("button", "press", {"entity_id": delete})
     assert sid not in entry.subentries
     assert hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]["text"].startswith("Abo gelöscht: Netflix Premium")
+
+
+async def test_reminders_to_ntfy(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    """Reminders reach notify entities (ntfy) and legacy notify actions; lead time is set in the dashboard."""
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    freezer.move_to("2026-12-03 08:00:00+00:00")
+    await hass.config.async_set_time_zone("UTC")
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    hass.states.async_set("notify.ntfy_finanzen", "unknown")
+    entity_calls = async_mock_service(hass, "notify", "send_message")
+    legacy_calls = async_mock_service(hass, "notify", "mobile_app_phone")
+    entry = _entry(notify_action="notify.ntfy_finanzen, notify.mobile_app_phone")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    async def call(domain, service, data):
+        await hass.services.async_call(domain, service, data, blocking=True)
+        await hass.async_block_till_done()
+
+    def netflix(calls):
+        return [c for c in calls if "Netflix" in c.data["message"]]
+
+    # Netflix is due on 05.12. (in 2 days) with 3 days lead time -> no Netflix reminder today
+    # (Condo is overdue and not auto-advanced -> reminded on both targets)
+    await call("button", "press", {"entity_id": "button.subbudget_check_reminders_now"})
+    assert not netflix(entity_calls) and not netflix(legacy_calls)
+    assert len(entity_calls) == len(legacy_calls) == 1 and "überfällig" in entity_calls[0].data["message"]
+    entity_calls.clear()
+    legacy_calls.clear()
+
+    # set 2 days lead time in the dashboard edit card
+    sel = "select.subbudget_edit_entry"
+    opt = next(o for o in hass.states.get(sel).attributes["options"] if "Netflix" in o)
+    await call("select", "select_option", {"entity_id": sel, "option": opt})
+    assert val(hass, "number.subbudget_reminder_days_before") == 3
+    await call("number", "set_value", {"entity_id": "number.subbudget_reminder_days_before", "value": 2})
+    await call("button", "press", {"entity_id": "button.subbudget_save_change"})
+    sub = next(s for s in entry.runtime_data.subscriptions.values() if s.name == "Netflix")
+    assert sub.reminder_days == 2 and sub.reminders
+
+    await call("button", "press", {"entity_id": "button.subbudget_check_reminders_now"})
+    assert len(netflix(entity_calls)) == 1 and len(netflix(legacy_calls)) == 1
+    entity_calls[:] = netflix(entity_calls)
+    legacy_calls[:] = netflix(legacy_calls)
+    assert entity_calls[0].data["entity_id"] in ("notify.ntfy_finanzen", ["notify.ntfy_finanzen"])
+    assert "Netflix" in entity_calls[0].data["message"] and "in 2 Tagen" in entity_calls[0].data["message"]
+    assert legacy_calls[0].data["title"] == "💸 Zahlungserinnerung"
+
+    # test message button
+    await call("button", "press", {"entity_id": "button.subbudget_send_test_notification"})
+    assert len(entity_calls) == 2 and "Test" in entity_calls[1].data["title"]
+
+    # 0 = reminders off
+    opt = next(o for o in hass.states.get(sel).attributes["options"] if "Netflix" in o)
+    await call("select", "select_option", {"entity_id": sel, "option": opt})
+    await call("number", "set_value", {"entity_id": "number.subbudget_reminder_days_before", "value": 0})
+    await call("button", "press", {"entity_id": "button.subbudget_save_change"})
+    sub = next(s for s in entry.runtime_data.subscriptions.values() if s.name == "Netflix")
+    assert not sub.reminders

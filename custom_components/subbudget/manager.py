@@ -1136,14 +1136,47 @@ class SubBudgetManager:
                 notification_id=f"{DOMAIN}_{sub.subentry_id}",
             )
 
-        if action := self.entry.options.get(CONF_NOTIFY_ACTION):
-            domain, _, service = action.partition(".")
-            if self.hass.services.has_service(domain, service):
+        await self.async_notify(title, message)
+
+    async def async_notify(self, title: str, message: str) -> int:
+        """Send to every configured target; notify entities (e.g. ntfy) and legacy notify actions.
+
+        Returns the number of targets reached.
+        """
+        raw = self.entry.options.get(CONF_NOTIFY_ACTION) or ""
+        sent = 0
+        for target in (t.strip() for t in raw.split(",")):
+            if not target:
+                continue
+            domain, _, service = target.partition(".")
+            if self.hass.states.get(target) is not None:
+                # notify entity (ntfy, mobile app entities, ...): notify.send_message
+                await self.hass.services.async_call(
+                    "notify",
+                    "send_message",
+                    {"title": title, "message": message},
+                    target={"entity_id": target},
+                    blocking=False,
+                )
+            elif self.hass.services.has_service(domain, service):
                 await self.hass.services.async_call(
                     domain, service, {"title": title, "message": message}, blocking=False
                 )
             else:
-                _LOGGER.warning("Notify action %s not found", action)
+                _LOGGER.warning("Notify target %s not found", target)
+                continue
+            sent += 1
+        return sent
+
+    async def async_test_notify(self) -> None:
+        sent = await self.async_notify(
+            "🔔 SubBudget Test", "Testnachricht: So sehen die Zahlungserinnerungen aus."
+        )
+        self.note_saved(
+            f"Testnachricht an {sent} Ziel(e) gesendet."
+            if sent
+            else "Kein Benachrichtigungs-Ziel eingestellt (Integration → Konfigurieren)."
+        )
 
 
     # ---------------------------------------------------------- dashboard form
@@ -1261,7 +1294,9 @@ class SubBudgetManager:
 
     # ------------------------------------------------- edit from the dashboard
     EDIT_NEW = "– nichts gewählt –"
-    _FORM_KEYS = ("description", "amount", "date", "entry_type", "category", "interval", "currency", "source")
+    _FORM_KEYS = (
+        "description", "amount", "date", "entry_type", "category", "interval", "currency", "source", "reminder_days",
+    )
 
     def edit_choices(self, kind: str | None = None) -> dict[str, str]:
         """Label -> target ("sub:<id>" / "tx:<id>") for the edit selects (kind "sub", "tx" or both)."""
@@ -1320,6 +1355,7 @@ class SubBudgetManager:
                 description=sub.name, amount=sub.amount, date=self.next_due(ident),
                 entry_type=sub.entry_type, category=sub.category, interval=sub.interval,
                 source=sub.payment_source,
+                reminder_days=sub.reminder_days if sub.reminders else 0,
             )
         elif kind == "tx":
             tx = next(t for t in self.transactions if t.id == ident)
@@ -1386,6 +1422,11 @@ class SubBudgetManager:
             category=self.draft.get("category", sub.category),
             interval=self.draft.get("interval", sub.interval),
         )
+        if (days := self.draft.get("reminder_days")) is not None:
+            # 0 = no reminders, otherwise "X days before" (+ on the due day and when overdue)
+            data["reminders"] = days > 0
+            if days > 0:
+                data["reminder_days"] = int(days)
         due = self.draft.get("date")
         current_due = self.next_due(sub.subentry_id)
         # A new date means: the schedule starts again from there.

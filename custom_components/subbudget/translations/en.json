@@ -7,14 +7,14 @@
         "data": {
           "base_currency": "Main currency",
           "reminder_time": "Reminder time",
-          "notify_action": "Notify action (optional)",
+          "notify_action": "Notify target(s) (optional)",
           "persistent_notification": "Persistent notification in HA",
           "manual_rate": "Manual exchange rate THB per CHF (optional)",
           "rate_entity": "Exchange rate sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Due payments are checked daily at this time.",
-          "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
+          "notify_action": "Notify entity or action, several separated by commas, e.g. notify.ntfy_finance or notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
           "manual_rate": "Overrides the sensor. Leave empty to use the rate sensor (fallback: ECB rate from frankfurter.dev).",
           "base_currency": "Currency of the combined overview (both accounts converted).",
@@ -37,14 +37,14 @@
         "data": {
           "base_currency": "Main currency",
           "reminder_time": "Reminder time",
-          "notify_action": "Notify action (optional)",
+          "notify_action": "Notify target(s) (optional)",
           "persistent_notification": "Persistent notification in HA",
           "manual_rate": "Manual exchange rate THB per CHF (optional)",
           "rate_entity": "Exchange rate sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Due payments are checked daily at this time.",
-          "notify_action": "e.g. notify.mobile_app_your_phone – leave empty for no push message.",
+          "notify_action": "Notify entity or action, several separated by commas, e.g. notify.ntfy_finance or notify.mobile_app_your_phone – leave empty for no push message.",
           "persistent_notification": "Also show a notification in the HA sidebar.",
           "manual_rate": "Overrides the sensor. Leave empty to use the rate sensor (fallback: ECB rate from frankfurter.dev).",
           "base_currency": "Currency of the combined overview (both accounts converted).",
@@ -366,6 +366,9 @@
       },
       "delete_edit": {
         "name": "Delete"
+      },
+      "test_notify": {
+        "name": "Send test notification"
       }
     },
     "calendar": {
@@ -382,6 +385,9 @@
       },
       "budget_amount": {
         "name": "Budget amount"
+      },
+      "form_reminder_days": {
+        "name": "Reminder days before"
       }
     },
     "todo": {
