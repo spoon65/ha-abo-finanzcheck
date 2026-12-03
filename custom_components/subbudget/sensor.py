@@ -43,9 +43,9 @@ async def async_setup_entry(
         for key in METRICS:
             entities.append(MoneySensor(manager, account, key))
         entities.append(SavingsRateSensor(manager, account))
-        if account != ACCOUNT_TOTAL:
-            entities.append(MoneySensor(manager, account, "budget_remaining"))
-            entities.append(BudgetUsedSensor(manager, account))
+        entities.append(MoneySensor(manager, account, "budget_remaining"))
+        entities.append(MoneySensor(manager, account, "spent_this_month"))
+        entities.append(BudgetUsedSensor(manager, account))
     async_add_entities(entities)
     for bid, bank in manager.banks.items():
         async_add_entities([BankBalanceSensor(manager, bank)], config_subentry_id=bid)
@@ -224,11 +224,20 @@ def _balance(inc: Calc, exp: Calc) -> Calc:
     return lambda m, cur, acc: _diff(inc(m, cur, acc), exp(m, cur, acc))
 
 
-def _budget_left(m: SubBudgetManager, cur: str, acc: str | None) -> float | None:
-    budget = m.budget(acc) if acc else None
-    if budget is None:
-        return None
-    return _diff(budget, m.period_total(cur, False, *month_bounds(m.today()), acc))
+def budget_status(m: SubBudgetManager, cur: str, acc: str | None) -> dict[str, Any] | None:
+    """Planned vs. actual this month: one currency, or (acc=None) all converted to ``cur``."""
+    bounds = month_bounds(m.today())
+    if acc is None:
+        return m.total_budget_status(cur, *bounds)
+    return m.budget_status(acc, *bounds)
+
+
+def _status_value(key: str) -> Calc:
+    def calc(m: SubBudgetManager, cur: str, acc: str | None) -> float | None:
+        status = budget_status(m, cur, acc)
+        return None if status is None else status[key]
+
+    return calc
 
 
 METRICS: dict[str, tuple[Calc, str]] = {
@@ -252,7 +261,10 @@ METRICS: dict[str, tuple[Calc, str]] = {
         "mdi:calendar-check",
     ),
 }
-EXTRA: dict[str, tuple[Calc, str]] = {"budget_remaining": (_budget_left, "mdi:wallet")}
+EXTRA: dict[str, tuple[Calc, str]] = {
+    "budget_remaining": (_status_value("remaining"), "mdi:wallet"),
+    "spent_this_month": (_status_value("spent"), "mdi:cart-outline"),
+}
 
 
 class MoneySensor(SubBudgetEntity, SensorEntity):
@@ -304,7 +316,7 @@ class SavingsRateSensor(SubBudgetEntity, SensorEntity):
 
 
 class BudgetUsedSensor(SubBudgetEntity, SensorEntity):
-    """How much of the account's monthly budget this month's expenses use."""
+    """Share of the monthly budget used by this month's bookings (planned vs. actual)."""
 
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_suggested_display_precision = 0
@@ -312,15 +324,23 @@ class BudgetUsedSensor(SubBudgetEntity, SensorEntity):
 
     def __init__(self, manager: SubBudgetManager, account: str) -> None:
         super().__init__(manager, "budget_used", account=account)
+        self._filter = None if account == ACCOUNT_TOTAL else account
+        self._currency = manager.base_currency if account == ACCOUNT_TOTAL else account
+
+    def _status(self) -> dict[str, Any] | None:
+        return budget_status(self.manager, self._currency, self._filter)
 
     @property
     def native_value(self) -> float | None:
-        m = self.manager
-        budget = m.budget(self.account)
-        if not budget:
+        status = self._status()
+        return None if status is None else status["percent"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        status = self._status()
+        if status is None:
             return None
-        spent = m.period_total(self.account, False, *month_bounds(m.today()), self.account)
-        return None if spent is None else round(spent / budget * 100, 1)
+        return {"currency": self._currency, **status}
 
 
 # ------------------------------------------------------- accounts & bookings

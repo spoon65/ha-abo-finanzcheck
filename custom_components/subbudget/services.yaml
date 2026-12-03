@@ -168,3 +168,22 @@ get_transactions:
     bank:
       selector:
         text:
+set_budget:
+  fields:
+    currency:
+      required: true
+      selector:
+        select:
+          options: [CHF, THB]
+    amount:
+      required: true
+      selector:
+        number:
+          min: 0
+          step: 1
+          mode: box
+    category:
+      selector:
+        select:
+          translation_key: category
+          options: [housing, utilities, telecom, insurance, mobility, health, food, streaming, software, loans, taxes, education, savings, other]

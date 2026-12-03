@@ -81,6 +81,24 @@ data:
   description: 7-Eleven
 ```
 
+## 🎯 Monatsbudgets (ab v2.2)
+
+Budgets gibt es pro Währung **gesamt** und **pro Kategorie**:
+
+- Gesamtbudget direkt im Dashboard: `number.chf_monthly_budget` / `number.thb_monthly_budget`.
+- Kategorien per Aktion `subbudget.set_budget` (`currency`, `amount`, optional `category`; `0` entfernt das Budget).
+
+**Aktuell** = gebuchte Ausgaben im Kalendermonat (Überweisungen und Saldo-Korrekturen zählen nicht). **Prognose** = Aktuell plus Abos, die bis Monatsende noch fällig sind.
+
+| Sensor | Bedeutung |
+|---|---|
+| `sensor.chf_budget_used` / `sensor.thb_budget_used` | % des Budgets verbraucht; Attribute `budget`, `spent`, `forecast`, `remaining` und `categories` (je Kategorie dasselbe) |
+| `sensor.chf_budget_remaining` | Budget minus gebuchte Ausgaben |
+| `sensor.chf_booked_spending_this_month` | Gebuchte Ausgaben im Monat |
+| `sensor.gesamt_budget_used` / `…_budget_remaining` | Beide Währungen, umgerechnet in die Hauptwährung (Wise-Kurs) |
+
+> Ab v2.2 heissen die Währungs-Geräte **CHF** / **THB** statt „Konto CHF/THB“, weil es jetzt echte Konten gibt. Bestehende Entity-IDs bleiben, neu angelegte heissen `sensor.chf_…`.
+
 ## Installation
 
 1. Ordner `custom_components/subbudget` nach `/config/custom_components/` kopieren (oder dieses Repo in HACS als Custom Repository hinzufügen).

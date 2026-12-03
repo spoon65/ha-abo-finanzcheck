@@ -208,3 +208,43 @@ async def test_subentry_flows(hass: HomeAssistant, aioclient_mock: AiohttpClient
     assert r["type"] is FlowResultType.CREATE_ENTRY
     swc = next(v for v in entry.subentries.values() if v.title == "Swisscom")
     assert swc.data["currency"] == "CHF"
+
+
+async def test_budgets(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    freezer.move_to("2026-12-03 08:00:00+00:00")
+    await hass.config.async_set_time_zone("UTC")
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 30.0}})
+    hass.states.async_set("sensor.chf_thb_kurs", "40.0")
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await hass.services.async_call(DOMAIN, "set_budget", {"currency": "CHF", "amount": 1000}, blocking=True)
+    await hass.services.async_call(DOMAIN, "set_budget", {"currency": "CHF", "amount": 100, "category": "food"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "set_budget", {"currency": "THB", "amount": 20000}, blocking=True)
+    await hass.services.async_call(DOMAIN, "add_transaction", {"source": "Visa", "amount": 40, "category": "food"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "add_transaction", {"source": "acc_kb", "amount": 4000, "category": "food"}, blocking=True)
+    # transfers don't eat the budget
+    await hass.services.async_call(DOMAIN, "add_transfer", {"from_account": "acc_ubs", "to_account": "acc_kb", "amount": 100}, blocking=True)
+    await hass.async_block_till_done()
+
+    assert val(hass, "number.chf_monthly_budget") == 1000.0
+    assert val(hass, "sensor.chf_budget_remaining") == 960.0
+    assert val(hass, "sensor.chf_budget_used") == 4.0
+    used = hass.states.get("sensor.chf_budget_used").attributes
+    assert used["categories"]["food"] == {"budget": 100.0, "spent": 40.0, "forecast": 40.0, "remaining": 60.0, "percent": 40.0}
+    # Netflix (20 CHF on 5.12.) still due -> forecast
+    assert used["forecast"] == 60.0
+    assert val(hass, "sensor.thb_booked_spending_this_month") == 4000.0
+    # total in CHF: budget 1000 + 500, spent 40 + 100
+    assert val(hass, "sensor.gesamt_budget_remaining") == 1360.0
+    tot = hass.states.get("sensor.gesamt_budget_used")
+    assert float(tot.state) == round(140 / 1500 * 100, 1)
+
+    # 0 removes a category budget; dashboard number still works
+    await hass.services.async_call(DOMAIN, "set_budget", {"currency": "CHF", "amount": 0, "category": "food"}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.thb_monthly_budget", "value": 30000}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.chf_budget_used").attributes["categories"] == {}
+    assert val(hass, "sensor.thb_budget_remaining") == 26000.0

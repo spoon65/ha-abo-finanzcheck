@@ -63,7 +63,7 @@ class SubBudgetEntity(Entity):
                 via_device=(DOMAIN, entry_id),
             )
         elif account:
-            name = "Gesamt" if account == ACCOUNT_TOTAL else f"Konto {account}"
+            name = "Gesamt" if account == ACCOUNT_TOTAL else account
             self._attr_device_info = DeviceInfo(
                 identifiers={(DOMAIN, f"{entry_id}_{account}")},
                 name=name,

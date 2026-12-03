@@ -330,6 +330,9 @@
       },
       "transactions_this_month": {
         "name": "Bookings this month"
+      },
+      "spent_this_month": {
+        "name": "Booked spending this month"
       }
     },
     "button": {
@@ -530,6 +533,23 @@
         },
         "bank": {
           "name": "Bank"
+        }
+      }
+    },
+    "set_budget": {
+      "name": "Set budget",
+      "description": "Sets the monthly budget of a currency, overall or for one category. 0 removes it.",
+      "fields": {
+        "currency": {
+          "name": "Currency"
+        },
+        "amount": {
+          "name": "Monthly budget",
+          "description": "0 = no budget."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Empty = overall budget."
         }
       }
     }

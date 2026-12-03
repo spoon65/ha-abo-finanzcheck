@@ -95,6 +95,10 @@ CATEGORIES: Final = [*EXPENSE_CATEGORIES, *INCOME_CATEGORIES]
 CATEGORY_TRANSFER: Final = "transfer"
 CATEGORY_ADJUSTMENT: Final = "adjustment"
 TRANSACTION_CATEGORIES: Final = [*CATEGORIES, CATEGORY_TRANSFER, CATEGORY_ADJUSTMENT]
+NON_BUDGET_CATEGORIES: Final = {CATEGORY_TRANSFER, CATEGORY_ADJUSTMENT}
+
+# Key of the overall monthly budget in the per-currency budget dict
+BUDGET_TOTAL: Final = "_total"
 
 DUE_SOON_DAYS: Final = 7
 
@@ -111,6 +115,7 @@ SERVICE_SET_BALANCE: Final = "set_balance"
 SERVICE_ADD_SUBSCRIPTION: Final = "add_subscription"
 SERVICE_MARK_PAID: Final = "mark_paid"
 SERVICE_GET_TRANSACTIONS: Final = "get_transactions"
+SERVICE_SET_BUDGET: Final = "set_budget"
 
 # Max. bookings listed in a state attribute (recorder friendliness)
 MAX_LISTED_TRANSACTIONS: Final = 100

@@ -38,6 +38,8 @@ from .const import (
     SUBENTRY_TYPE,
     TYPE_EXPENSE,
     TYPE_INCOME,
+    BUDGET_TOTAL,
+    NON_BUDGET_CATEGORIES,
 )
 from .models import Account, Bank, Card, Subscription, Transaction
 
@@ -93,7 +95,8 @@ class SubBudgetManager:
         self._store = store
         self._state: dict[str, dict[str, Any]] = {}
         self.last_rate: float | None = None
-        self.budgets: dict[str, float] = {}
+        # {"CHF": {"_total": 3000, "food": 600}, "THB": {...}}
+        self.budgets: dict[str, dict[str, float]] = {}
         self.subscriptions: dict[str, Subscription] = {}
         self.banks: dict[str, Bank] = {}
         self.accounts: dict[str, Account] = {}
@@ -104,7 +107,10 @@ class SubBudgetManager:
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.last_rate = data.get("last_rate")
-        self.budgets = data.get("budgets", {})
+        self.budgets = {
+            cur: (value if isinstance(value, dict) else {BUDGET_TOTAL: value})
+            for cur, value in data.get("budgets", {}).items()
+        }
         stored: dict[str, dict[str, Any]] = data.get("subscriptions", {})
 
         self.transactions = [Transaction.from_dict(t) for t in data.get("transactions", [])]
@@ -538,14 +544,101 @@ class SubBudgetManager:
     def base_currency(self) -> str:
         return self.entry.options.get(CONF_BASE_CURRENCY, CURRENCY_CHF)
 
-    def budget(self, account: str) -> float | None:
-        value = self.budgets.get(account)
+    def budget(self, currency: str, category: str = BUDGET_TOTAL) -> float | None:
+        value = self.budgets.get(currency, {}).get(category)
         return float(value) if value else None
 
-    async def async_set_budget(self, account: str, value: float) -> None:
-        self.budgets[account] = value
+    def category_budgets(self, currency: str) -> dict[str, float]:
+        return {
+            cat: float(v) for cat, v in self.budgets.get(currency, {}).items()
+            if cat != BUDGET_TOTAL and v
+        }
+
+    async def async_set_budget(
+        self, currency: str, value: float, category: str = BUDGET_TOTAL
+    ) -> None:
+        """Set a monthly budget (0 removes it)."""
+        cur = self.budgets.setdefault(currency, {})
+        if value:
+            cur[category] = round(float(value), 2)
+        else:
+            cur.pop(category, None)
         await self._async_save()
         self.signal()
+
+    def spent(
+        self, currency: str, start: date, end: date, category: str | None = None
+    ) -> float:
+        """Booked expenses in one currency (transfers and corrections excluded)."""
+        return round(
+            sum(
+                t.amount
+                for t in self.transactions
+                if t.currency == currency
+                and t.entry_type == TYPE_EXPENSE
+                and start <= t.date <= end
+                and t.category not in NON_BUDGET_CATEGORIES
+                and (category is None or t.category == category)
+            ),
+            2,
+        )
+
+    def still_due(
+        self, currency: str, end: date, category: str | None = None
+    ) -> float:
+        """Subscription expenses still open until ``end`` (not yet booked)."""
+        return round(
+            sum(
+                s.amount
+                for s, _ in self.open_items(end, False, currency)
+                if category is None or s.category == category
+            ),
+            2,
+        )
+
+    def budget_status(self, currency: str, start: date, end: date) -> dict[str, Any]:
+        """Planned vs. actual for one currency, total and per category."""
+
+        def line(budget: float | None, category: str | None) -> dict[str, Any]:
+            spent = self.spent(currency, start, end, category)
+            forecast = round(spent + self.still_due(currency, end, category), 2)
+            return {
+                "budget": budget,
+                "spent": spent,
+                "forecast": forecast,
+                "remaining": round(budget - spent, 2) if budget else None,
+                "percent": round(spent / budget * 100, 1) if budget else None,
+            }
+
+        status = line(self.budget(currency), None)
+        status["categories"] = {
+            cat: line(value, cat) for cat, value in sorted(self.category_budgets(currency).items())
+        }
+        return status
+
+    def total_budget_status(self, currency: str, start: date, end: date) -> dict[str, Any] | None:
+        """Both currencies' overall budgets converted into ``currency``."""
+        budget = spent = forecast = 0.0
+        has_budget = False
+        for cur in (CURRENCY_CHF, CURRENCY_THB):
+            st = self.budget_status(cur, start, end)
+            values = [st["spent"], st["forecast"], st["budget"] or 0]
+            converted = [self.convert(v, cur, currency) for v in values]
+            if None in converted:
+                return None
+            spent += converted[0]
+            forecast += converted[1]
+            budget += converted[2]
+            has_budget = has_budget or bool(st["budget"])
+        if not has_budget:
+            return {"budget": None, "spent": round(spent, 2), "forecast": round(forecast, 2), "remaining": None, "percent": None}
+        return {
+            "budget": round(budget, 2),
+            "spent": round(spent, 2),
+            "forecast": round(forecast, 2),
+            "remaining": round(budget - spent, 2),
+            "percent": round(spent / budget * 100, 1),
+        }
 
     def _subs(self, income: bool, account: str | None) -> list[Subscription]:
         """Entries of one kind, optionally only those booked on one account (currency)."""

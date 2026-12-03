@@ -41,6 +41,8 @@ from .const import (
     SERVICE_GET_TRANSACTIONS,
     SERVICE_MARK_PAID,
     SERVICE_SET_BALANCE,
+    SERVICE_SET_BUDGET,
+    BUDGET_TOTAL,
     SUBENTRY_TYPE,
     TRANSACTION_CATEGORIES,
     TYPE_EXPENSE,
@@ -108,6 +110,13 @@ ADD_SUBSCRIPTION_SCHEMA = vol.Schema(
         vol.Optional(CONF_REMINDERS, default=True): cv.boolean,
         vol.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
         vol.Optional(CONF_NOTES, default=""): cv.string,
+    }
+)
+SET_BUDGET_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_CURRENCY): vol.In(CURRENCIES),
+        vol.Required(CONF_AMOUNT): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional(CONF_CATEGORY): vol.In(CATEGORIES),
     }
 )
 MARK_PAID_SCHEMA = vol.Schema({vol.Required(ATTR_SUBSCRIPTION): cv.string})
@@ -187,6 +196,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
         hass.config_entries.async_add_subentry(m.entry, subentry)
         return {"subscription_id": subentry.subentry_id}
 
+    async def set_budget(call: ServiceCall) -> None:
+        d = call.data
+        await _manager(hass).async_set_budget(
+            d[CONF_CURRENCY], d[CONF_AMOUNT], d.get(CONF_CATEGORY) or BUDGET_TOTAL
+        )
+
     async def mark_paid(call: ServiceCall) -> None:
         m = _manager(hass)
         await m.async_mark_paid(m.find_subscription(call.data[ATTR_SUBSCRIPTION]))
@@ -237,6 +252,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_ADD_SUBSCRIPTION, add_subscription, ADD_SUBSCRIPTION_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
+    hass.services.async_register(DOMAIN, SERVICE_SET_BUDGET, set_budget, SET_BUDGET_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_MARK_PAID, mark_paid, MARK_PAID_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_GET_TRANSACTIONS, get_transactions, GET_TRANSACTIONS_SCHEMA,

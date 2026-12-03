@@ -22,7 +22,7 @@ async def async_setup_entry(
 
 
 class BudgetNumber(SubBudgetEntity, NumberEntity):
-    """Monthly spending budget of one account (0 = no budget)."""
+    """Overall monthly spending budget of one currency (0 = no budget)."""
 
     _attr_icon = "mdi:wallet-outline"
     _attr_mode = NumberMode.BOX
