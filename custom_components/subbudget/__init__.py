@@ -4,16 +4,27 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_REMINDER_TIME, DEFAULT_REMINDER_TIME, DOMAIN, STORAGE_VERSION
 from .manager import SubBudgetManager, RateCoordinator
+from .services import async_setup_services
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR, Platform.NUMBER, Platform.TODO]
 
 type SubBudgetConfigEntry = ConfigEntry[SubBudgetManager]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register services."""
+    async_setup_services(hass)
+    return True
 
 
 def _store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
@@ -43,6 +54,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SubBudgetConfigEntry) ->
     entry.async_on_unload(
         async_track_time_change(hass, manager.async_midnight, hour=0, minute=0, second=5)
     )
+    if manager.rate_entity:
+        # Wise rate sensor: refresh conversions whenever it changes
+        @callback
+        def _rate_changed(event: Event[EventStateChangedData]) -> None:
+            manager.signal()
+
+        entry.async_on_unload(
+            async_track_state_change_event(hass, manager.rate_entity, _rate_changed)
+        )
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 

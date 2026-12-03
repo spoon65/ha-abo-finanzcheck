@@ -15,13 +15,16 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
+from homeassistant.util.ulid import ulid_now
 
 from .const import (
     CONF_BASE_CURRENCY,
     CONF_MANUAL_RATE,
     CONF_NOTIFY_ACTION,
     CONF_PERSISTENT,
+    CONF_RATE_ENTITY,
     CURRENCY_CHF,
     CURRENCY_THB,
     DOMAIN,
@@ -29,9 +32,14 @@ from .const import (
     EVENT_PAYMENT_DUE,
     RATE_API_URL,
     SIGNAL_UPDATE,
+    SUBENTRY_ACCOUNT,
+    SUBENTRY_BANK,
+    SUBENTRY_CARD,
     SUBENTRY_TYPE,
+    TYPE_EXPENSE,
+    TYPE_INCOME,
 )
-from .models import Subscription
+from .models import Account, Bank, Card, Subscription, Transaction
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,6 +95,10 @@ class SubBudgetManager:
         self.last_rate: float | None = None
         self.budgets: dict[str, float] = {}
         self.subscriptions: dict[str, Subscription] = {}
+        self.banks: dict[str, Bank] = {}
+        self.accounts: dict[str, Account] = {}
+        self.cards: dict[str, Card] = {}
+        self.transactions: list[Transaction] = []
 
     # ---------------------------------------------------------------- storage
     async def async_load(self) -> None:
@@ -95,24 +107,51 @@ class SubBudgetManager:
         self.budgets = data.get("budgets", {})
         stored: dict[str, dict[str, Any]] = data.get("subscriptions", {})
 
-        self.subscriptions = {
-            sid: Subscription.from_data(sid, sub.title, sub.data)
-            for sid, sub in self.entry.subentries.items()
-            if sub.subentry_type == SUBENTRY_TYPE
-        }
+        self.transactions = [Transaction.from_dict(t) for t in data.get("transactions", [])]
+        self._load_structure()
+        today = self.today().isoformat()
         self._state = {}
         for sid, sub in self.subscriptions.items():
             st = stored.get(sid)
             # New subscription or start date changed -> reset schedule
             if not st or st.get("start") != sub.start_date.isoformat():
                 st = {"start": sub.start_date.isoformat(), "next_due": sub.start_date.isoformat(), "last_paid": None}
+            # Due dates before this day are not booked (no back-filling of history)
+            st.setdefault("since", today)
             self._state[sid] = st
         self._roll_forward()
         await self._async_save()
 
+    def _load_structure(self) -> None:
+        """Read banks, accounts, cards and subscriptions from the subentries."""
+        subs = self.entry.subentries.items()
+        self.banks = {
+            sid: Bank(sid, sub.title) for sid, sub in subs if sub.subentry_type == SUBENTRY_BANK
+        }
+        self.accounts = {
+            sid: Account.from_data(sid, sub.title, sub.data)
+            for sid, sub in subs
+            if sub.subentry_type == SUBENTRY_ACCOUNT
+        }
+        self.cards = {
+            sid: Card.from_data(sid, sub.title, sub.data)
+            for sid, sub in subs
+            if sub.subentry_type == SUBENTRY_CARD
+        }
+        self.subscriptions = {
+            sid: Subscription.from_data(sid, sub.title, sub.data)
+            for sid, sub in subs
+            if sub.subentry_type == SUBENTRY_TYPE
+        }
+
     async def _async_save(self) -> None:
         await self._store.async_save(
-            {"last_rate": self.last_rate, "budgets": self.budgets, "subscriptions": self._state}
+            {
+                "last_rate": self.last_rate,
+                "budgets": self.budgets,
+                "subscriptions": self._state,
+                "transactions": [t.as_dict() for t in self.transactions],
+            }
         )
 
     async def async_set_last_rate(self, rate: float) -> None:
@@ -120,7 +159,7 @@ class SubBudgetManager:
             self.last_rate = rate
             await self._async_save()
 
-    def _signal(self) -> None:
+    def signal(self) -> None:
         async_dispatcher_send(self.hass, SIGNAL_UPDATE.format(self.entry.entry_id))
 
     # ------------------------------------------------------------------ dates
@@ -139,15 +178,18 @@ class SubBudgetManager:
         return (self.next_due(sid) - self.today()).days
 
     def _roll_forward(self) -> bool:
-        """Advance auto-debited subscriptions whose due date has passed."""
+        """Advance auto-debited subscriptions whose due date has passed (and book them)."""
         today = self.today()
         changed = False
         for sid, sub in self.subscriptions.items():
             if not sub.auto_advance:
                 continue
+            since = date.fromisoformat(self._state[sid].get("since", today.isoformat()))
             due = self.next_due(sid)
             while due < today:
                 self._state[sid]["last_paid"] = due.isoformat()
+                if due >= since:
+                    self._book_subscription(sub, due)
                 due = sub.next_after(due)
                 changed = True
             self._state[sid]["next_due"] = due.isoformat()
@@ -157,8 +199,288 @@ class SubBudgetManager:
         sub = self.subscriptions[sid]
         self._state[sid]["last_paid"] = self.today().isoformat()
         self._state[sid]["next_due"] = sub.next_after(self.next_due(sid)).isoformat()
+        self._book_subscription(sub, self.today())
         await self._async_save()
-        self._signal()
+        self.signal()
+
+    def _book_subscription(self, sub: Subscription, day: date) -> None:
+        """Record a booking for one paid occurrence of a subscription."""
+        account_id, card_id = self.resolve_source(sub.payment_source)
+        self.transactions.append(
+            Transaction(
+                id=ulid_now(),
+                date=day,
+                amount=sub.amount,
+                currency=sub.currency,
+                entry_type=sub.entry_type,
+                account_id=account_id,
+                card_id=card_id,
+                category=sub.category,
+                description=sub.name,
+                subscription_id=sub.subentry_id,
+            )
+        )
+
+    # ------------------------------------------------- accounts & bookings
+    def resolve_source(self, source_id: str | None) -> tuple[str | None, str | None]:
+        """Map an account or card id to (account_id, card_id)."""
+        if source_id in self.cards:
+            return self.cards[source_id].account_id, source_id
+        if source_id in self.accounts:
+            return source_id, None
+        return None, None
+
+    def source_currency(self, source_id: str | None) -> str | None:
+        account_id, _ = self.resolve_source(source_id)
+        return self.accounts[account_id].currency if account_id in self.accounts else None
+
+    def source_label(self, source_id: str | None) -> str | None:
+        """Human readable name of an account or card."""
+        if source_id in self.cards:
+            card = self.cards[source_id]
+            return f"💳 {card.name}"
+        if source_id in self.accounts:
+            acc = self.accounts[source_id]
+            bank = self.banks.get(acc.bank_id)
+            return f"{bank.name} · {acc.name}" if bank else acc.name
+        return None
+
+    def find_source(self, value: str, cards: bool = True) -> str:
+        """Find an account (or card) by id, name or 'Bank / Account'."""
+        candidates: dict[str, list[str]] = {}
+        pool: dict[str, Account | Card] = {**self.accounts, **(self.cards if cards else {})}
+        if value in pool:
+            return value
+        key = value.strip().casefold()
+        for sid, obj in pool.items():
+            names = {obj.name.casefold()}
+            if isinstance(obj, Account) and (bank := self.banks.get(obj.bank_id)):
+                names.add(f"{bank.name} / {obj.name}".casefold())
+            if key in names:
+                candidates.setdefault(key, []).append(sid)
+        found = candidates.get(key, [])
+        if len(found) == 1:
+            return found[0]
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="ambiguous_source" if found else "unknown_source",
+            translation_placeholders={"value": value},
+        )
+
+    def find_subscription(self, value: str) -> str:
+        if value in self.subscriptions:
+            return value
+        found = [s.subentry_id for s in self.subscriptions.values() if s.name.casefold() == value.strip().casefold()]
+        if len(found) == 1:
+            return found[0]
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="unknown_subscription",
+            translation_placeholders={"value": value},
+        )
+
+    def effective_account(self, tx: Transaction) -> str | None:
+        """Account a booking belongs to (cards follow their current settlement account)."""
+        if tx.card_id in self.cards:
+            return self.cards[tx.card_id].account_id
+        return tx.account_id
+
+    def balance(self, account_id: str) -> float:
+        acc = self.accounts[account_id]
+        total = acc.opening_balance + sum(
+            t.signed for t in self.transactions if self.effective_account(t) == account_id
+        )
+        return round(total, 2)
+
+    def balances_by_currency(self, bank_id: str | None = None) -> dict[str, float]:
+        result = {cur: 0.0 for cur in (CURRENCY_CHF, CURRENCY_THB)}
+        for acc in self.accounts.values():
+            if bank_id is None or acc.bank_id == bank_id:
+                result[acc.currency] = round(result[acc.currency] + self.balance(acc.id), 2)
+        return result
+
+    def net_worth(self, currency: str, bank_id: str | None = None) -> float | None:
+        """Sum of all account balances, converted to ``currency``."""
+        return self._sum(
+            [(v, cur) for cur, v in self.balances_by_currency(bank_id).items()], currency
+        )
+
+    def transactions_between(
+        self,
+        start: date,
+        end: date,
+        account_id: str | None = None,
+        card_id: str | None = None,
+        bank_id: str | None = None,
+    ) -> list[Transaction]:
+        """Bookings in [start, end], newest first."""
+        result = []
+        for t in self.transactions:
+            if not start <= t.date <= end:
+                continue
+            acc = self.effective_account(t)
+            if account_id is not None and acc != account_id:
+                continue
+            if card_id is not None and t.card_id != card_id:
+                continue
+            if bank_id is not None and (acc not in self.accounts or self.accounts[acc].bank_id != bank_id):
+                continue
+            result.append(t)
+        return sorted(result, key=lambda t: (t.date, t.id), reverse=True)
+
+    def sum_between(
+        self, start: date, end: date, entry_type: str, **filters: str | None
+    ) -> float:
+        """Total of one booking type in [start, end] (same-currency filters only)."""
+        return round(
+            sum(
+                t.amount
+                for t in self.transactions_between(start, end, **filters)
+                if t.entry_type == entry_type and t.transfer_id is None
+            ),
+            2,
+        )
+
+    def transaction_info(self, t: Transaction) -> dict[str, Any]:
+        acc = self.effective_account(t)
+        info = {
+            "id": t.id,
+            "date": t.date.isoformat(),
+            "amount": t.amount,
+            "signed_amount": t.signed,
+            "currency": t.currency,
+            "entry_type": t.entry_type,
+            "category": t.category,
+            "description": t.description,
+            "account": self.source_label(acc),
+            "card": self.cards[t.card_id].name if t.card_id in self.cards else None,
+            "account_id": acc,
+            "card_id": t.card_id,
+        }
+        if t.original_currency:
+            info["original"] = f"{t.original_amount:,.2f} {t.original_currency}"
+        if t.subscription_id:
+            info["subscription_id"] = t.subscription_id
+        if t.transfer_id:
+            info["transfer_id"] = t.transfer_id
+        return info
+
+    async def async_add_transaction(
+        self,
+        source_id: str,
+        amount: float,
+        entry_type: str = TYPE_EXPENSE,
+        day: date | None = None,
+        category: str = "other",
+        description: str = "",
+        currency: str | None = None,
+    ) -> Transaction:
+        """Book an expense/income on an account or card.
+
+        ``currency`` may differ from the account currency (e.g. THB purchase on a
+        CHF card); the amount is then converted with the current rate.
+        """
+        account_id, card_id = self.resolve_source(source_id)
+        if account_id not in self.accounts:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_source",
+                translation_placeholders={"value": source_id},
+            )
+        acc_cur = self.accounts[account_id].currency
+        original_amount = original_currency = None
+        if currency and currency != acc_cur:
+            converted = self.convert(amount, currency, acc_cur)
+            if converted is None:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="no_rate"
+                )
+            original_amount, original_currency = amount, currency
+            amount = round(converted, 2)
+        tx = Transaction(
+            id=ulid_now(),
+            date=day or self.today(),
+            amount=round(amount, 2),
+            currency=acc_cur,
+            entry_type=entry_type,
+            account_id=account_id,
+            card_id=card_id,
+            category=category,
+            description=description,
+            original_amount=original_amount,
+            original_currency=original_currency,
+        )
+        self.transactions.append(tx)
+        await self._async_save()
+        self.signal()
+        return tx
+
+    async def async_add_transfer(
+        self,
+        from_id: str,
+        to_id: str,
+        amount: float,
+        received: float | None = None,
+        day: date | None = None,
+        description: str = "",
+    ) -> tuple[Transaction, Transaction]:
+        """Move money between two accounts (e.g. CHF -> THB via Wise)."""
+        src, dst = self.accounts[from_id], self.accounts[to_id]
+        if received is None:
+            received = self.convert(amount, src.currency, dst.currency)
+            if received is None:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_rate")
+        transfer_id = ulid_now()
+        day = day or self.today()
+        text = description or f"{self.source_label(from_id)} → {self.source_label(to_id)}"
+        out = Transaction(
+            id=ulid_now(), date=day, amount=round(amount, 2), currency=src.currency,
+            entry_type=TYPE_EXPENSE, account_id=from_id, category="transfer",
+            description=text, transfer_id=transfer_id,
+        )
+        inc = Transaction(
+            id=ulid_now(), date=day, amount=round(received, 2), currency=dst.currency,
+            entry_type=TYPE_INCOME, account_id=to_id, category="transfer",
+            description=text, transfer_id=transfer_id,
+        )
+        self.transactions.extend([out, inc])
+        await self._async_save()
+        self.signal()
+        return out, inc
+
+    async def async_set_balance(self, account_id: str, balance: float, day: date | None = None) -> Transaction | None:
+        """Book a correction so the account shows ``balance``."""
+        diff = round(balance - self.balance(account_id), 2)
+        if not diff:
+            return None
+        acc = self.accounts[account_id]
+        tx = Transaction(
+            id=ulid_now(), date=day or self.today(), amount=abs(diff), currency=acc.currency,
+            entry_type=TYPE_INCOME if diff > 0 else TYPE_EXPENSE, account_id=account_id,
+            category="adjustment", description="Saldo-Korrektur",
+        )
+        self.transactions.append(tx)
+        await self._async_save()
+        self.signal()
+        return tx
+
+    async def async_delete_transaction(self, transaction_id: str) -> int:
+        """Delete a booking (both legs of a transfer). Returns number removed."""
+        match = next((t for t in self.transactions if t.id == transaction_id), None)
+        if match is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_transaction",
+                translation_placeholders={"value": transaction_id},
+            )
+        before = len(self.transactions)
+        self.transactions = [
+            t for t in self.transactions
+            if t.id != transaction_id and (match.transfer_id is None or t.transfer_id != match.transfer_id)
+        ]
+        await self._async_save()
+        self.signal()
+        return before - len(self.transactions)
 
     def upcoming(self, income: bool | None = None) -> list[Subscription]:
         subs = [s for s in self.subscriptions.values() if income is None or s.is_income == income]
@@ -172,8 +494,33 @@ class SubBudgetManager:
 
     # --------------------------------------------------------------- currency
     @property
+    def rate_entity(self) -> str | None:
+        return self.entry.options.get(CONF_RATE_ENTITY) or None
+
+    def _entity_rate(self) -> float | None:
+        if not self.rate_entity or not (state := self.hass.states.get(self.rate_entity)):
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        return value if value > 0 else None
+
+    @property
+    def rate_source(self) -> str:
+        if self.entry.options.get(CONF_MANUAL_RATE):
+            return "manual"
+        if self._entity_rate():
+            return self.rate_entity or "entity"
+        return "ECB (frankfurter.dev)"
+
+    @property
     def rate(self) -> float | None:
-        """THB per 1 CHF."""
+        """THB per 1 CHF: manual > Wise sensor > ECB > last known."""
+        if manual := self.entry.options.get(CONF_MANUAL_RATE):
+            return float(manual)
+        if entity_rate := self._entity_rate():
+            return entity_rate
         return self.coordinator.data if self.coordinator.data else self.last_rate
 
     def convert(self, amount: float, from_cur: str, to_cur: str) -> float | None:
@@ -198,7 +545,7 @@ class SubBudgetManager:
     async def async_set_budget(self, account: str, value: float) -> None:
         self.budgets[account] = value
         await self._async_save()
-        self._signal()
+        self.signal()
 
     def _subs(self, income: bool, account: str | None) -> list[Subscription]:
         """Entries of one kind, optionally only those booked on one account (currency)."""
@@ -272,13 +619,15 @@ class SubBudgetManager:
             "last_paid": (lp.isoformat() if (lp := self.last_paid(sid)) else None),
             "auto_advance": sub.auto_advance,
             "notes": sub.notes,
+            "paid_from": self.source_label(sub.payment_source),
+            "payment_source": sub.payment_source,
         }
 
     # -------------------------------------------------------------- scheduled
     async def async_midnight(self, now: datetime | None = None) -> None:
         if self._roll_forward():
             await self._async_save()
-        self._signal()
+        self.signal()
 
     async def async_daily_check(self, now: datetime | None = None) -> None:
         """Send reminders for upcoming / due / overdue payments."""
@@ -290,7 +639,7 @@ class SubBudgetManager:
             days = self.days_until(sub.subentry_id)
             if days == sub.reminder_days or days == 0 or (days < 0 and not sub.auto_advance):
                 await self._async_remind(sub, days)
-        self._signal()
+        self.signal()
 
     async def _async_remind(self, sub: Subscription, days: int) -> None:
         info = self.payment_info(sub)

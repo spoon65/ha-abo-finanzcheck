@@ -9,14 +9,16 @@
           "reminder_time": "Uhrzeit für Erinnerungen",
           "notify_action": "Benachrichtigungs-Aktion (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
-          "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)"
+          "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)",
+          "rate_entity": "Wechselkurs-Sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
           "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
-          "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert.",
-          "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet)."
+          "manual_rate": "Übersteuert den Sensor. Leer = Kurs-Sensor (Fallback: EZB-Kurs von frankfurter.dev).",
+          "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet).",
+          "rate_entity": "Sensor mit THB pro 1 CHF, z. B. sensor.chf_thb_kurs. Wird für alle Umrechnungen genutzt; fällt er aus, gilt der EZB-Kurs."
         }
       }
     },
@@ -37,14 +39,16 @@
           "reminder_time": "Uhrzeit für Erinnerungen",
           "notify_action": "Benachrichtigungs-Aktion (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
-          "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)"
+          "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)",
+          "rate_entity": "Wechselkurs-Sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
           "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
-          "manual_rate": "Leer lassen = automatischer EZB-Kurs (frankfurter.dev), alle 6 h aktualisiert.",
-          "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet)."
+          "manual_rate": "Übersteuert den Sensor. Leer = Kurs-Sensor (Fallback: EZB-Kurs von frankfurter.dev).",
+          "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet).",
+          "rate_entity": "Sensor mit THB pro 1 CHF, z. B. sensor.chf_thb_kurs. Wird für alle Umrechnungen genutzt; fällt er aus, gilt der EZB-Kurs."
         }
       }
     },
@@ -73,14 +77,16 @@
             "reminder_days": "Erinnerung (Tage vorher)",
             "auto_advance": "Automatisch abgebucht",
             "notes": "Notizen",
-            "reminders": "Erinnerungen senden"
+            "reminders": "Erinnerungen senden",
+            "payment_source": "Bezahlt von (Konto oder Karte)"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
             "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
             "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
             "reminders": "Bei Einnahmen meist aus.",
-            "currency": "Auf welchem Konto läuft die Zahlung: CHF (Schweiz) oder THB (Thailand)."
+            "currency": "Nur relevant, wenn kein Konto/keine Karte gewählt ist.",
+            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten."
           }
         },
         "reconfigure": {
@@ -96,14 +102,16 @@
             "reminder_days": "Erinnerung (Tage vorher)",
             "auto_advance": "Automatisch abgebucht",
             "notes": "Notizen",
-            "reminders": "Erinnerungen senden"
+            "reminders": "Erinnerungen senden",
+            "payment_source": "Bezahlt von (Konto oder Karte)"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
             "reminder_days": "Erinnert X Tage vorher und am Fälligkeitstag.",
             "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
             "reminders": "Bei Einnahmen meist aus.",
-            "currency": "Auf welchem Konto läuft die Zahlung: CHF (Schweiz) oder THB (Thailand)."
+            "currency": "Nur relevant, wenn kein Konto/keine Karte gewählt ist.",
+            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten."
           }
         }
       },
@@ -112,6 +120,96 @@
       },
       "abort": {
         "reconfigure_successful": "Abo gespeichert."
+      }
+    },
+    "bank": {
+      "entry_type": "Bank",
+      "initiate_flow": {
+        "user": "Bank hinzufügen"
+      },
+      "step": {
+        "user": {
+          "title": "Bank hinzufügen",
+          "data": {
+            "name": "Name"
+          }
+        },
+        "reconfigure": {
+          "title": "Bank bearbeiten",
+          "data": {
+            "name": "Name"
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Bank gespeichert."
+      }
+    },
+    "account": {
+      "entry_type": "Konto",
+      "initiate_flow": {
+        "user": "Konto hinzufügen"
+      },
+      "step": {
+        "user": {
+          "title": "Konto hinzufügen",
+          "data": {
+            "bank_id": "Bank",
+            "name": "Name",
+            "currency": "Währung",
+            "opening_balance": "Startsaldo"
+          },
+          "data_description": {
+            "currency": "Fest für dieses Konto, später nicht änderbar.",
+            "opening_balance": "Kontostand zum Start der Erfassung."
+          }
+        },
+        "reconfigure": {
+          "title": "Konto bearbeiten ({currency})",
+          "data": {
+            "bank_id": "Bank",
+            "name": "Name",
+            "opening_balance": "Startsaldo"
+          },
+          "data_description": {
+            "opening_balance": "Tipp: Den aktuellen Stand korrigierst du besser mit der Aktion subbudget.set_balance."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Konto gespeichert.",
+        "no_banks": "Lege zuerst eine Bank an."
+      }
+    },
+    "card": {
+      "entry_type": "Kreditkarte",
+      "initiate_flow": {
+        "user": "Kreditkarte hinzufügen"
+      },
+      "step": {
+        "user": {
+          "title": "Kreditkarte hinzufügen",
+          "data": {
+            "name": "Name",
+            "account_id": "Abrechnungskonto",
+            "credit_limit": "Limite (optional)"
+          },
+          "data_description": {
+            "account_id": "Buchungen auf der Karte belasten dieses Konto."
+          }
+        },
+        "reconfigure": {
+          "title": "Kreditkarte bearbeiten",
+          "data": {
+            "name": "Name",
+            "account_id": "Abrechnungskonto",
+            "credit_limit": "Limite (optional)"
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Karte gespeichert.",
+        "no_accounts": "Lege zuerst ein Konto an."
       }
     }
   },
@@ -147,7 +245,9 @@
         "rental_income": "Mieteinnahmen",
         "pension": "Rente & Pension",
         "investment": "Zinsen & Dividenden",
-        "other_income": "Sonstige Einnahmen"
+        "other_income": "Sonstige Einnahmen",
+        "transfer": "Überweisung",
+        "adjustment": "Saldo-Korrektur"
       }
     },
     "entry_type": {
@@ -215,6 +315,21 @@
       },
       "balance_this_year": {
         "name": "Saldo dieses Jahr"
+      },
+      "balance": {
+        "name": "Kontostand"
+      },
+      "card_spent_this_month": {
+        "name": "Ausgaben diesen Monat"
+      },
+      "bank_balance": {
+        "name": "Gesamtsaldo"
+      },
+      "net_worth": {
+        "name": "Gesamtsaldo aller Konten"
+      },
+      "transactions_this_month": {
+        "name": "Buchungen diesen Monat"
       }
     },
     "button": {
@@ -238,6 +353,184 @@
     "todo": {
       "open_payments": {
         "name": "Offene Zahlungen"
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_source": {
+      "message": "Kein Konto und keine Karte namens '{value}'."
+    },
+    "ambiguous_source": {
+      "message": "'{value}' passt auf mehrere Konten, nutze 'Bank / Konto' oder die ID."
+    },
+    "unknown_subscription": {
+      "message": "Kein Eintrag namens '{value}'."
+    },
+    "unknown_transaction": {
+      "message": "Keine Buchung mit ID '{value}'."
+    },
+    "no_rate": {
+      "message": "Kein Wechselkurs für die Umrechnung verfügbar."
+    },
+    "same_account": {
+      "message": "Quell- und Zielkonto sind identisch."
+    },
+    "not_loaded": {
+      "message": "SubBudget ist nicht eingerichtet."
+    }
+  },
+  "services": {
+    "add_transaction": {
+      "name": "Buchung erfassen",
+      "description": "Bucht eine Ausgabe oder Einnahme auf ein Konto oder eine Kreditkarte.",
+      "fields": {
+        "source": {
+          "name": "Konto oder Karte",
+          "description": "Name, 'Bank / Konto' oder ID."
+        },
+        "amount": {
+          "name": "Betrag",
+          "description": "Positiver Betrag."
+        },
+        "entry_type": {
+          "name": "Typ",
+          "description": "Ausgabe oder Einnahme."
+        },
+        "category": {
+          "name": "Kategorie"
+        },
+        "description": {
+          "name": "Beschreibung"
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Standard: heute."
+        },
+        "currency": {
+          "name": "Währung",
+          "description": "Weicht sie von der Kontowährung ab, wird umgerechnet."
+        }
+      }
+    },
+    "delete_transaction": {
+      "name": "Buchung löschen",
+      "description": "Löscht eine Buchung (bei Überweisungen beide Seiten).",
+      "fields": {
+        "transaction_id": {
+          "name": "Buchungs-ID"
+        }
+      }
+    },
+    "add_transfer": {
+      "name": "Überweisung",
+      "description": "Verschiebt Geld zwischen zwei Konten, z. B. CHF nach THB.",
+      "fields": {
+        "from_account": {
+          "name": "Von Konto"
+        },
+        "to_account": {
+          "name": "Auf Konto"
+        },
+        "amount": {
+          "name": "Gesendeter Betrag",
+          "description": "In der Währung des Quellkontos."
+        },
+        "amount_received": {
+          "name": "Erhaltener Betrag",
+          "description": "Standard: mit aktuellem Kurs umgerechnet."
+        },
+        "date": {
+          "name": "Datum"
+        },
+        "description": {
+          "name": "Beschreibung"
+        }
+      }
+    },
+    "set_balance": {
+      "name": "Kontostand setzen",
+      "description": "Bucht eine Korrektur, damit das Konto den angegebenen Stand zeigt.",
+      "fields": {
+        "account": {
+          "name": "Konto"
+        },
+        "balance": {
+          "name": "Neuer Kontostand"
+        },
+        "date": {
+          "name": "Datum"
+        }
+      }
+    },
+    "add_subscription": {
+      "name": "Abo anlegen",
+      "description": "Legt eine wiederkehrende Zahlung oder Einnahme an.",
+      "fields": {
+        "name": {
+          "name": "Name"
+        },
+        "amount": {
+          "name": "Betrag"
+        },
+        "source": {
+          "name": "Konto oder Karte"
+        },
+        "currency": {
+          "name": "Währung",
+          "description": "Nur ohne Konto."
+        },
+        "interval": {
+          "name": "Intervall"
+        },
+        "start_date": {
+          "name": "Erste Fälligkeit"
+        },
+        "entry_type": {
+          "name": "Typ"
+        },
+        "category": {
+          "name": "Kategorie"
+        },
+        "reminder_days": {
+          "name": "Erinnerung (Tage vorher)"
+        },
+        "reminders": {
+          "name": "Erinnerungen senden"
+        },
+        "auto_advance": {
+          "name": "Automatisch abgebucht"
+        },
+        "notes": {
+          "name": "Notizen"
+        }
+      }
+    },
+    "mark_paid": {
+      "name": "Als bezahlt markieren",
+      "description": "Bucht die Zahlung und setzt die Fälligkeit weiter.",
+      "fields": {
+        "subscription": {
+          "name": "Eintrag",
+          "description": "Name oder ID."
+        }
+      }
+    },
+    "get_transactions": {
+      "name": "Buchungen abrufen",
+      "description": "Liefert die Buchungen eines Zeitraums (Standard: aktueller Monat).",
+      "fields": {
+        "start": {
+          "name": "Von"
+        },
+        "end": {
+          "name": "Bis"
+        },
+        "source": {
+          "name": "Konto oder Karte"
+        },
+        "bank": {
+          "name": "Bank"
+        }
       }
     }
   }

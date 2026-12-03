@@ -33,6 +33,54 @@ Pro Konto gibt es ein eigenes Gerät, **Konto CHF** bzw. **Konto THB**, mit Wert
 - `number.konto_chf_monthly_budget` / `number.konto_thb_monthly_budget`: Monatsbudget direkt eintippen.
 - `todo.subbudget_open_payments`: **Offene Zahlungen** (fällig bis Monatsende oder in 7 Tagen, inkl. überfälliger). **Abhaken = bezahlt**, die Fälligkeit springt aufs nächste Intervall.
 
+## 🏦 Banken, Konten & Kreditkarten (ab v2.1)
+
+Auf der Integrationsseite gibt es neben „Abo hinzufügen“ jetzt auch:
+
+- **Bank hinzufügen**: beliebig viele Banken (z. B. UBS, Kasikornbank).
+- **Konto hinzufügen**: pro Bank beliebig viele Konten (Privatkonto, Sparkonto …), jedes mit **fester Währung** (CHF oder THB) und Startsaldo.
+- **Kreditkarte hinzufügen**: fest an ein **Abrechnungskonto** gebunden. Buchungen auf der Karte belasten dieses Konto.
+
+Abos wählen unter **„Bezahlt von“** ein Konto oder eine Karte. Wird ein Abo bezahlt (Button, To-do-Liste, Lastschrift-Automatik oder `subbudget.mark_paid`), entsteht automatisch eine **Buchung** auf diesem Konto. Rückwirkende Fälligkeiten vor dem Anlegen werden nicht nachgebucht.
+
+Buchungen liegen in `.storage/subbudget.<entry_id>` und überleben Neustarts.
+
+| Entität | Was |
+|---|---|
+| `sensor.<bank>_<konto>_balance` | Kontostand in Kontowährung; Attribute: Einnahmen/Ausgaben und Buchungen des Monats, Gegenwert in der anderen Währung |
+| `sensor.<karte>_spent_this_month` | Kartenumsatz im Kalendermonat; Attribute: Limite, verfügbar, Buchungen |
+| `sensor.<bank>_total_balance` | Alle Konten der Bank, umgerechnet in die Hauptwährung |
+| `sensor.subbudget_total_balance_all_accounts` | Alle Konten, umgerechnet; Attribute `chf`, `thb`, `total_chf`, `total_thb` |
+| `sensor.subbudget_bookings_this_month` | Anzahl Buchungen im Monat; Attribut `transactions` |
+
+### 💱 Wechselkurs über Wise
+
+Unter **Einstellungen** wählst du den **Wechselkurs-Sensor** (Default `sensor.chf_thb_kurs`, Wert = THB pro 1 CHF). Er wird für alle Umrechnungen genutzt. Reihenfolge: manueller Kurs → Sensor → EZB-Kurs (frankfurter.dev) → letzter bekannter Kurs.
+
+### 🛠️ Aktionen
+
+| Aktion | Zweck |
+|---|---|
+| `subbudget.add_transaction` | Ausgabe/Einnahme auf Konto oder Karte buchen. Andere Währung als das Konto? Wird mit dem Kurs umgerechnet (z. B. THB-Einkauf mit CHF-Karte). |
+| `subbudget.delete_transaction` | Buchung löschen (bei Überweisungen beide Seiten) |
+| `subbudget.add_transfer` | Überweisung zwischen zwei Konten, z. B. CHF → THB; erhaltener Betrag optional |
+| `subbudget.set_balance` | Kontostand auf einen Wert setzen (bucht eine Korrektur) |
+| `subbudget.add_subscription` | Abo anlegen (wie im UI) |
+| `subbudget.mark_paid` | Abo als bezahlt markieren |
+| `subbudget.get_transactions` | Buchungen eines Zeitraums abrufen (Antwort-Aktion) |
+
+Konten und Karten gibst du als Name (`Visa`), als `Bank / Konto` (`UBS / Privatkonto`) oder als ID an.
+
+```yaml
+action: subbudget.add_transaction
+data:
+  source: Visa
+  amount: 350
+  currency: THB
+  category: food
+  description: 7-Eleven
+```
+
 ## Installation
 
 1. Ordner `custom_components/subbudget` nach `/config/custom_components/` kopieren (oder dieses Repo in HACS als Custom Repository hinzufügen).

@@ -1,0 +1,210 @@
+"""Banks, accounts, cards, bookings and services."""
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from freezegun.api import FrozenDateTimeFactory
+
+from homeassistant.config_entries import ConfigSubentryData
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
+import pytest
+
+from custom_components.subbudget.const import DOMAIN, RATE_API_URL
+
+
+def _entry() -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="SubBudget",
+        data={},
+        options={"reminder_time": "09:00:00", "persistent_notification": False, "rate_entity": "sensor.chf_thb_kurs"},
+        subentries_data=[
+            ConfigSubentryData(subentry_id="bank_ubs", subentry_type="bank", title="UBS", unique_id=None, data={}),
+            ConfigSubentryData(subentry_id="bank_kb", subentry_type="bank", title="Kbank", unique_id=None, data={}),
+            ConfigSubentryData(subentry_id="acc_ubs", subentry_type="account", title="Privatkonto", unique_id=None,
+                               data={"bank_id": "bank_ubs", "currency": "CHF", "opening_balance": 1000.0}),
+            ConfigSubentryData(subentry_id="acc_kb", subentry_type="account", title="Privatkonto", unique_id=None,
+                               data={"bank_id": "bank_kb", "currency": "THB", "opening_balance": 20000.0}),
+            ConfigSubentryData(subentry_id="card_visa", subentry_type="card", title="Visa", unique_id=None,
+                               data={"account_id": "acc_ubs", "credit_limit": 5000}),
+            ConfigSubentryData(subentry_id="sub_netflix", subentry_type="subscription", title="Netflix", unique_id=None,
+                               data={"amount": 20.0, "currency": "CHF", "interval": "monthly", "start_date": "2026-12-05",
+                                     "category": "streaming", "reminder_days": 3, "auto_advance": True,
+                                     "payment_source": "card_visa"}),
+            ConfigSubentryData(subentry_id="sub_condo", subentry_type="subscription", title="Condo", unique_id=None,
+                               data={"amount": 12000.0, "currency": "THB", "interval": "yearly", "start_date": "2026-12-01",
+                                     "category": "housing", "reminder_days": 7, "auto_advance": False,
+                                     "payment_source": "acc_kb"}),
+        ],
+    )
+
+
+def val(hass, eid):
+    st = hass.states.get(eid)
+    assert st is not None, (eid, sorted(s.entity_id for s in hass.states.async_all()))
+    return None if st.state in ("unknown", "unavailable") else float(st.state)
+
+
+async def test_accounts_bookings(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    freezer.move_to("2026-12-03 08:00:00+00:00")
+    await hass.config.async_set_time_zone("UTC")
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 30.0}})
+    hass.states.async_set("sensor.chf_thb_kurs", "40.0", {"unit_of_measurement": "THB"})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Wise sensor wins over ECB
+    rate = hass.states.get("sensor.subbudget_exchange_rate_chf_thb")
+    assert float(rate.state) == 40.0
+    assert rate.attributes["source"] == "sensor.chf_thb_kurs"
+
+    assert val(hass, "sensor.ubs_privatkonto_balance") == 1000.0
+    assert val(hass, "sensor.kbank_privatkonto_balance") == 20000.0
+    # 1000 CHF + 20000 THB / 40 = 1500 CHF
+    assert val(hass, "sensor.subbudget_total_balance_all_accounts") == 1500.0
+
+    # card booking in THB on a CHF card -> converted, charged to UBS account
+    resp = await hass.services.async_call(
+        DOMAIN, "add_transaction",
+        {"source": "Visa", "amount": 400, "currency": "THB", "category": "food", "description": "7-Eleven"},
+        blocking=True, return_response=True,
+    )
+    assert resp["transaction"]["amount"] == 10.0
+    assert resp["transaction"]["original"] == "400.00 THB"
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.visa_spent_this_month") == 10.0
+    assert hass.states.get("sensor.visa_spent_this_month").attributes["available"] == 4990.0
+    assert val(hass, "sensor.ubs_privatkonto_balance") == 990.0
+
+    # ambiguous account name
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "add_transaction", {"source": "Privatkonto", "amount": 1}, blocking=True)
+
+    # transfer CHF -> THB with rate
+    resp = await hass.services.async_call(
+        DOMAIN, "add_transfer",
+        {"from_account": "UBS / Privatkonto", "to_account": "Kbank / Privatkonto", "amount": 100},
+        blocking=True, return_response=True,
+    )
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.ubs_privatkonto_balance") == 890.0
+    assert val(hass, "sensor.kbank_privatkonto_balance") == 24000.0
+    # transfers don't count as income/expense
+    assert hass.states.get("sensor.ubs_privatkonto_balance").attributes["expenses_this_month"] == 10.0
+
+    # delete the transfer -> both legs gone
+    out = await hass.services.async_call(
+        DOMAIN, "delete_transaction", {"transaction_id": resp["sent"]["id"]}, blocking=True, return_response=True
+    )
+    assert out == {"removed": 2}
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.kbank_privatkonto_balance") == 20000.0
+
+    # balance correction
+    await hass.services.async_call(DOMAIN, "set_balance", {"account": "acc_kb", "balance": 19500}, blocking=True)
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.kbank_privatkonto_balance") == 19500.0
+
+    # mark condo paid -> booking on Kbank account
+    await hass.services.async_call(DOMAIN, "mark_paid", {"subscription": "Condo"}, blocking=True)
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.kbank_privatkonto_balance") == 7500.0
+    assert hass.states.get("sensor.condo_next_payment").state == "2027-12-01"
+
+    # Wise rate changes -> totals follow
+    hass.states.async_set("sensor.chf_thb_kurs", "50.0")
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.subbudget_total_balance_all_accounts") == 990.0 + 150.0
+
+    # Netflix auto-debited on the card the day after it is due
+    freezer.move_to("2026-12-06 00:00:10+00:00")
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.netflix_next_payment").state == "2027-01-05"
+    assert val(hass, "sensor.visa_spent_this_month") == 30.0
+    assert val(hass, "sensor.ubs_privatkonto_balance") == 970.0
+
+    month = hass.states.get("sensor.subbudget_bookings_this_month")
+    assert month.state == "4"
+    assert month.attributes["transactions"][0]["description"] == "Netflix"
+
+    resp = await hass.services.async_call(
+        DOMAIN, "get_transactions", {"bank": "Kbank"}, blocking=True, return_response=True
+    )
+    assert [t["category"] for t in resp["transactions"]] == ["housing", "adjustment"]
+
+    # bank total (base CHF)
+    assert hass.states.get("sensor.kbank_total_balance").attributes["thb"] == 7500.0
+
+    # survives a restart
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.ubs_privatkonto_balance") == 970.0
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_add_subscription_service(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    resp = await hass.services.async_call(
+        DOMAIN, "add_subscription",
+        {"name": "Spotify", "amount": 129, "source": "Kbank / Privatkonto", "currency": "CHF",
+         "start_date": "2026-12-20", "category": "streaming"},
+        blocking=True, return_response=True,
+    )
+    await hass.async_block_till_done()
+    sub = entry.subentries[resp["subscription_id"]]
+    assert sub.data["currency"] == "THB"  # account currency wins
+    assert sub.data["payment_source"] == "acc_kb"
+    st = hass.states.get("sensor.spotify_amount")
+    assert st is not None and st.attributes["unit_of_measurement"] == "THB"
+
+
+async def test_subentry_flows(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    entry = MockConfigEntry(domain=DOMAIN, title="SubBudget", data={}, options={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    sub = hass.config_entries.subentries
+
+    r = await sub.async_init((entry.entry_id, "account"), context={"source": "user"})
+    assert r["type"] is FlowResultType.ABORT and r["reason"] == "no_banks"
+    r = await sub.async_init((entry.entry_id, "card"), context={"source": "user"})
+    assert r["reason"] == "no_accounts"
+
+    r = await sub.async_init((entry.entry_id, "bank"), context={"source": "user"})
+    r = await sub.async_configure(r["flow_id"], {"name": " PostFinance "})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    bank_id = next(k for k, v in entry.subentries.items() if v.subentry_type == "bank")
+
+    r = await sub.async_init((entry.entry_id, "account"), context={"source": "user"})
+    r = await sub.async_configure(r["flow_id"], {"bank_id": bank_id, "name": "Sparkonto", "currency": "CHF", "opening_balance": 250})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert val(hass, "sensor.postfinance_sparkonto_balance") == 250.0
+    acc_id = next(k for k, v in entry.subentries.items() if v.subentry_type == "account")
+
+    r = await sub.async_init((entry.entry_id, "card"), context={"source": "user"})
+    r = await sub.async_configure(r["flow_id"], {"name": "Mastercard", "account_id": acc_id})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.mastercard_spent_this_month").attributes["unit_of_measurement"] == "CHF"
+
+    r = await sub.async_init((entry.entry_id, "subscription"), context={"source": "user"})
+    r = await sub.async_configure(
+        r["flow_id"],
+        {"name": "Swisscom", "amount": 60.0, "currency": "THB", "payment_source": acc_id, "interval": "monthly",
+         "start_date": "2026-12-05", "category": "telecom", "reminder_days": 3, "auto_advance": True},
+    )
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    swc = next(v for v in entry.subentries.values() if v.title == "Swisscom")
+    assert swc.data["currency"] == "CHF"
