@@ -188,6 +188,22 @@ def _abo_table(entity_id: str, currency: str) -> str:
     )
 
 
+# Jinja: number with Swiss thousands separator and two decimals; %s = expression.
+_SWISS = "{{ '{:,.2f}'.format(%s) | replace(',', \"'\") }}"
+
+
+def _balance_md(rows: list[tuple[str, str, str]]) -> str:
+    """Two-column HTML table: label | amount (Swiss format, 2 decimals) + unit.
+
+    Each row is (label, Jinja expression for the number, unit).
+    """
+    body = "".join(
+        f'<tr><td>{label}</td><td align="right">' + _SWISS % expr + f" {unit}</td></tr>"
+        for label, expr, unit in rows
+    )
+    return f'<table width="100%">{body}</table>'
+
+
 def _mushroom_balances(m: SubBudgetManager, ids: Any, net_worth: str | None, acc_balance: Any) -> dict[str, Any]:
     """Balances as Mushroom cards: totals on top, then one grid per bank."""
     fmt = "{{ '{:,.2f}'.format(state_attr(entity, '%s') or 0) | replace(',', \"'\") }} %s"
@@ -226,11 +242,14 @@ def _mushroom_balances(m: SubBudgetManager, ids: Any, net_worth: str | None, acc
                 "square": False,
                 "cards": [
                     {
-                        "type": "custom:mushroom-entity-card",
+                        # template card: Swiss number format (1'234.50) whatever the HA locale
+                        "type": "custom:mushroom-template-card",
                         "entity": eid,
-                        "name": m.accounts[aid].name + f" ({m.accounts[aid].currency})",
+                        "primary": _SWISS % "states(entity) | float(0)" + f" {m.accounts[aid].currency}",
+                        "secondary": m.accounts[aid].name,
                         "icon": "mdi:bank",
-                        "icon_color": "blue" if m.accounts[aid].currency == "CHF" else "amber",
+                        "color": "blue" if m.accounts[aid].currency == "CHF" else "amber",
+                        "tap_action": {"action": "more-info"},
                     }
                     for aid in (a.id for a in m.accounts.values() if a.bank_id == bank.id)
                     if (eid := acc_balance(aid))
@@ -332,7 +351,7 @@ def build_dashboard(
         "{% if rows %}| Fällig | Was | Betrag | Von |\n|:--|:--|--:|:--|\n"
         "{% for s in rows[:12] %}| {{ s.state[8:10] }}.{{ s.state[5:7] }}.{{ s.state[:4] }} "
         "{% if s.attributes.days_until < 0 %}⚠️{% elif s.attributes.days_until <= 3 %}⏰{% endif %} | "
-        "{{ s.attributes.name }} | {{ '%.2f' % s.attributes.amount }} {{ s.attributes.currency }} | "
+        "{{ s.attributes.name }} | " + _SWISS % "s.attributes.amount" + " {{ s.attributes.currency }} | "
         "{{ s.attributes.get('paid_from') or '–' }} |\n{% endfor %}"
         "{% else %}Keine anstehenden Zahlungen.{% endif %}"
     )
@@ -365,7 +384,6 @@ def build_dashboard(
     overview = {
         "title": "Übersicht",
         "path": "subbudget",
-        "icon": "mdi:finance",
         "cards": [
             c
             for c in [
@@ -434,7 +452,6 @@ def build_dashboard(
     planning = {
         "title": "Budget & Erfassung",
         "path": "budget",
-        "icon": "mdi:pencil-plus",
         "type": "sections",
         "max_columns": 3,
         "sections": [
@@ -473,7 +490,6 @@ def build_dashboard(
         {
             "title": "Fixkosten",
             "path": "fixkosten",
-            "icon": "mdi:calendar-sync",
             "type": "sections",
             "max_columns": 3,
             "sections": [
@@ -521,24 +537,22 @@ def build_dashboard(
         accounts = [a for a in m.accounts.values() if a.bank_id == bank.id]
         bank_total = ids.get("sensor", bank.id, "bank_balance")
         currencies = sorted({a.currency for a in accounts}) or list(CURRENCIES)
-        summary: list[Any] = [
-            {
-                "type": "attribute",
-                "entity": bank_total,
-                "attribute": f"total_{cur.lower()}",
-                "name": "Gesamt" if len(currencies) == 1 else f"Gesamt (umgerechnet, {cur})",
-                "suffix": cur,
-                "icon": "mdi:bank-outline",
-            }
-            for cur in currencies
-            if bank_total
-        ]
+        rows: list[tuple[str, str, str]] = []
+        if bank_total:
+            rows += (
+                [("<b>Gesamt</b>", f"states('{bank_total}') | float(0)", currencies[0])]
+                if len(currencies) == 1
+                else [
+                    ("<b>Gesamt</b> (umgerechnet)", f"state_attr('{bank_total}', 'total_{cur.lower()}') | float(0)", cur)
+                    for cur in currencies
+                ]
+            )
         for a in accounts:
-            summary.append({"entity": acc_balance(a.id), "name": f"{a.name} ({a.currency})"})
+            if eid := acc_balance(a.id):
+                rows.append((a.name, f"states('{eid}') | float(0)", a.currency))
             for card in (c for c in m.cards.values() if c.account_id == a.id):
-                summary.append(
-                    {"entity": ids.get("sensor", card.id, "card_spent_this_month"), "name": f"💳 {card.name}, Monat", "icon": "mdi:credit-card"}
-                )
+                if cid := ids.get("sensor", card.id, "card_spent_this_month"):
+                    rows.append((f"💳 {card.name}, Monat", f"states('{cid}') | float(0)", m.source_currency(card.id) or a.currency))
         # Layout: bookings left and wide (2 columns), totals + month right.
         bookings: list[Any] = []
         for a in accounts:
@@ -552,8 +566,8 @@ def build_dashboard(
                         "content": _month_heading(eid) + _tx_table(eid),
                     }
                 )
-        if c := _entities(f"🏦 {bank.name}", summary):
-            cards.append(c)
+        if rows:
+            cards.append({"type": "markdown", "title": f"🏦 {bank.name}", "content": _balance_md(rows)})
         # Month picker sits under the totals so the left column holds only bookings.
         if c := _entities(
             "📅 Monat",
@@ -569,7 +583,6 @@ def build_dashboard(
             {
                 "title": bank.name,
                 "path": f"bank-{slugify(bank.name)}",
-                "icon": "mdi:bank",
                 "type": "sections",
                 "max_columns": 3,
                 "sections": sections,

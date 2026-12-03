@@ -271,7 +271,7 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     assert hass.states.get(sel).state == "UBS · Privatkonto"
     await hass.services.async_call("select", "select_option", {"entity_id": sel, "option": "💳 Visa"}, blocking=True)
     await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 12.5}, blocking=True)
-    await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_booking_category", "option": "food"}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_booking_category", "option": "Lebensmittel & Haushalt"}, blocking=True)
     await hass.services.async_call("text", "set_value", {"entity_id": "text.subbudget_booking_description_name", "value": "Migros"}, blocking=True)
     await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_booking"}, blocking=True)
     await hass.async_block_till_done()
@@ -285,7 +285,7 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     # save as subscription
     await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 30}, blocking=True)
     await hass.services.async_call("text", "set_value", {"entity_id": "text.subbudget_booking_description_name", "value": "Gym"}, blocking=True)
-    await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_subscription_interval", "option": "monthly"}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_subscription_interval", "option": "monatlich"}, blocking=True)
     await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_as_subscription"}, blocking=True)
     await hass.async_block_till_done()
     assert any(s.title == "Gym" and s.data["payment_source"] == "card_visa" for s in entry.subentries.values())
@@ -303,7 +303,7 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 0}, blocking=True)
 
     # budget form
-    await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_budget_category", "option": "food"}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.subbudget_budget_category", "option": "Lebensmittel & Haushalt"}, blocking=True)
     await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_budget_amount", "value": 200}, blocking=True)
     await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_budget"}, blocking=True)
     await hass.async_block_till_done()
@@ -316,9 +316,9 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await hass.services.async_call(DOMAIN, "add_transaction", {"source": "acc_ubs", "amount": 5, "date": "2026-10-15"}, blocking=True)
     await hass.async_block_till_done()
     msel = "select.subbudget_booking_list_month"
-    assert hass.states.get(msel).attributes["options"] == ["current", "2026-10"]
+    assert hass.states.get(msel).attributes["options"] == ["Aktueller Monat", "10.2026"]
     assert val(hass, "sensor.subbudget_bookings") == 1
-    await hass.services.async_call("select", "select_option", {"entity_id": msel, "option": "2026-10"}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": msel, "option": "10.2026"}, blocking=True)
     await hass.async_block_till_done()
     assert val(hass, "sensor.subbudget_bookings") == 1
     assert hass.states.get("sensor.subbudget_bookings").attributes["month"] == "2026-10"

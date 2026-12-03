@@ -17,11 +17,22 @@ from .const import (
     INTERVALS,
     TRANSACTION_CATEGORIES,
     TYPE_EXPENSE,
+    TYPE_INCOME,
+    CATEGORY_LABELS_DE,
+    INTERVAL_LABELS_DE,
 )
 from .entity import SubBudgetEntity
 from .manager import SubBudgetManager
 
-MONTH_CURRENT = "current"
+MONTH_CURRENT = "Aktueller Monat"
+# The dashboard is German whatever language HA runs in, so the form shows German labels.
+_LABELS: dict[str, str] = {
+    **CATEGORY_LABELS_DE,
+    **INTERVAL_LABELS_DE,
+    TYPE_EXPENSE: "Ausgabe",
+    TYPE_INCOME: "Einnahme",
+    "account": "Kontowährung",
+}
 SOURCE_ALL = "Alle Konten & Karten"
 
 
@@ -71,17 +82,20 @@ class DraftSelect(SubBudgetEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        return self._options()
+        return [_LABELS.get(k, k) for k in self._options()]
 
     @property
     def current_option(self) -> str:
         value = self.manager.draft.get(self._draft_key)
         if value is None and self._draft_key == "currency":
-            return "account"
-        return value if value in self.options else self._default
+            value = "account"
+        if value not in self._options():
+            value = self._default
+        return _LABELS.get(value, value)
 
     async def async_select_option(self, option: str) -> None:
-        value = None if (self._draft_key == "currency" and option == "account") else option
+        key = next((k for k in self._options() if _LABELS.get(k, k) == option), option)
+        value = None if (self._draft_key == "currency" and key == "account") else key
         self.manager.set_draft(self._draft_key, value)
 
 
@@ -122,17 +136,23 @@ class MonthSelect(SubBudgetEntity, SelectEntity):
     def __init__(self, manager: SubBudgetManager) -> None:
         super().__init__(manager, "booking_month")
 
+    @staticmethod
+    def _label(month: str) -> str:
+        return f"{month[5:7]}.{month[:4]}"  # "2026-11" -> "11.2026"
+
     @property
     def options(self) -> list[str]:
-        return [MONTH_CURRENT, *self.manager.booking_months()]
+        return [MONTH_CURRENT, *(self._label(mo) for mo in self.manager.booking_months())]
 
     @property
     def current_option(self) -> str:
         view = self.manager.view_month
-        return view if view in self.options else MONTH_CURRENT
+        return self._label(view) if view in self.manager.booking_months() else MONTH_CURRENT
 
     async def async_select_option(self, option: str) -> None:
-        self.manager.view_month = None if option == MONTH_CURRENT else option
+        self.manager.view_month = next(
+            (mo for mo in self.manager.booking_months() if self._label(mo) == option), None
+        )
         self.manager.signal()
 
 
