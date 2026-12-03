@@ -209,7 +209,7 @@ async def test_subentry_flows(hass: HomeAssistant, aioclient_mock: AiohttpClient
     r = await sub.async_configure(
         r["flow_id"],
         {"name": "Swisscom", "amount": 60.0, "currency": "THB", "payment_source": acc_id, "interval": "monthly",
-         "start_date": "2026-12-05", "category": "telecom", "reminder_days": 3, "auto_advance": True},
+         "start_date": "2026-12-05", "category": "telecom", "reminder_days": 3, "mode": "auto"},
     )
     assert r["type"] is FlowResultType.CREATE_ENTRY
     swc = next(v for v in entry.subentries.values() if v.title == "Swisscom")
@@ -310,7 +310,8 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_budget_amount", "value": 200}, blocking=True)
     await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_budget"}, blocking=True)
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.chf_budget_used").attributes["categories"]["food"]["spent"] == 12.5
+    # Migros 12.50 + Gym 30 (automatic, first due today -> booked on its due day)
+    assert hass.states.get("sensor.chf_budget_used").attributes["categories"]["food"]["spent"] == 42.5
     assert hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]["text"] == (
         "Budget Lebensmittel & Haushalt: 200 CHF pro Monat"
     )
@@ -320,7 +321,7 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await hass.async_block_till_done()
     msel = "select.subbudget_booking_list_month"
     assert hass.states.get(msel).attributes["options"] == ["Aktueller Monat", "10.2026"]
-    assert val(hass, "sensor.subbudget_bookings") == 1
+    assert val(hass, "sensor.subbudget_bookings") == 2  # Migros + Gym (auto, due today)
     await hass.services.async_call("select", "select_option", {"entity_id": msel, "option": "10.2026"}, blocking=True)
     await hass.async_block_till_done()
     assert val(hass, "sensor.subbudget_bookings") == 1
@@ -652,7 +653,8 @@ async def test_reminders_to_ntfy(hass: HomeAssistant, aioclient_mock: AiohttpCli
     sel = "select.subbudget_edit_entry"
     opt = next(o for o in hass.states.get(sel).attributes["options"] if "Netflix" in o)
     await call("select", "select_option", {"entity_id": sel, "option": opt})
-    assert val(hass, "number.subbudget_reminder_days_before") == 3
+    # automatic (card) subscription: no reminder by default
+    assert val(hass, "number.subbudget_reminder_days_before") == 0
     await call("number", "set_value", {"entity_id": "number.subbudget_reminder_days_before", "value": 2})
     await call("button", "press", {"entity_id": "button.subbudget_save_change"})
     sub = next(s for s in entry.runtime_data.subscriptions.values() if s.name == "Netflix")
@@ -664,7 +666,9 @@ async def test_reminders_to_ntfy(hass: HomeAssistant, aioclient_mock: AiohttpCli
     legacy_calls[:] = netflix(legacy_calls)
     assert entity_calls[0].data["entity_id"] in ("notify.ntfy_finanzen", ["notify.ntfy_finanzen"])
     assert "Netflix" in entity_calls[0].data["message"] and "in 2 Tagen" in entity_calls[0].data["message"]
-    assert legacy_calls[0].data["title"] == "💸 Zahlungserinnerung"
+    # automatic one: only a heads-up, no "please pay"
+    assert legacy_calls[0].data["title"] == "ℹ️ Automatische Abbuchung"
+    assert "automatisch abgebucht von 💳 Visa – in 2 Tagen" in legacy_calls[0].data["message"]
 
     # test message button
     await call("button", "press", {"entity_id": "button.subbudget_send_test_notification"})

@@ -75,20 +75,23 @@
             "start_date": "First/next due date",
             "category": "Category",
             "reminder_days": "Reminder (days before)",
-            "auto_advance": "Paid automatically",
             "notes": "Notes",
-            "reminders": "Send reminders",
+            "reminders": "Reminders",
             "payment_source": "Paid from (account or card)",
-            "payee": "Payee (optional)"
+            "payee": "Payee (optional)",
+            "mode": "Execution",
+            "abo": "Is a subscription"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
             "reminder_days": "Reminds X days before and on the due date.",
-            "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
-            "reminders": "Usually off for income.",
+            "reminders": "Default: off for automatic, otherwise on (X days before, on the due day and daily while overdue). Automatic with 'On' only sends one heads-up beforehand.",
             "currency": "Only used if no account/card is selected.",
             "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
-            "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan."
+            "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan.",
+            "mode": "Automatic: standing order, direct debit, card subscription or fixed income. Booked by itself on the due date, no nagging. Manual: fixed amount you pay yourself and tick off. Variable: bill with changing amount (power, water). Reminder, record the amount as a booking yourself, then tick off.",
+            "abo": "Listed in the subscription group of the fixed costs (e.g. Spotify, Netflix, gym).",
+            "amount": "Variable amount: estimate. Once real payments exist, the average of the last 3 is used."
           }
         },
         "reconfigure": {
@@ -102,20 +105,23 @@
             "start_date": "First/next due date",
             "category": "Category",
             "reminder_days": "Reminder (days before)",
-            "auto_advance": "Paid automatically",
             "notes": "Notes",
-            "reminders": "Send reminders",
+            "reminders": "Reminders",
             "payment_source": "Paid from (account or card)",
-            "payee": "Payee (optional)"
+            "payee": "Payee (optional)",
+            "mode": "Execution",
+            "abo": "Is a subscription"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
             "reminder_days": "Reminds X days before and on the due date.",
-            "auto_advance": "On: the date advances automatically after it's due (direct debit). Off: press 'Mark as paid', otherwise you get a daily overdue reminder.",
-            "reminders": "Usually off for income.",
+            "reminders": "Default: off for automatic, otherwise on (X days before, on the due day and daily while overdue). Automatic with 'On' only sends one heads-up beforehand.",
             "currency": "Only used if no account/card is selected.",
             "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
-            "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan."
+            "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan.",
+            "mode": "Automatic: standing order, direct debit, card subscription or fixed income. Booked by itself on the due date, no nagging. Manual: fixed amount you pay yourself and tick off. Variable: bill with changing amount (power, water). Reminder, record the amount as a booking yourself, then tick off.",
+            "abo": "Listed in the subscription group of the fixed costs (e.g. Spotify, Netflix, gym).",
+            "amount": "Variable amount: estimate. Once real payments exist, the average of the last 3 is used."
           }
         }
       },
@@ -258,6 +264,20 @@
       "options": {
         "expense": "💸 Expense",
         "income": "💰 Income"
+      }
+    },
+    "mode": {
+      "options": {
+        "auto": "Automatic (standing order / direct debit / card)",
+        "manual": "Pay manually (fixed amount)",
+        "variable": "Variable amount (check bill)"
+      }
+    },
+    "reminders": {
+      "options": {
+        "default": "Default (by execution)",
+        "on": "On",
+        "off": "Off"
       }
     }
   },
@@ -495,6 +515,22 @@
       },
       "booking_filter": {
         "name": "Booking list account"
+      },
+      "form_mode": {
+        "name": "Execution",
+        "state": {
+          "auto": "Automatic (standing order / direct debit / card)",
+          "manual": "Pay manually (fixed amount)",
+          "variable": "Variable amount (check bill)"
+        }
+      },
+      "form_abo": {
+        "name": "Is a subscription",
+        "state": {
+          "cat": "By category (streaming / software)",
+          "yes": "Yes, subscription",
+          "no": "No, fixed cost"
+        }
       }
     },
     "text": {
@@ -653,8 +689,17 @@
         "reminder_days": {
           "name": "Reminder (days before)"
         },
+        "mode": {
+          "name": "Execution",
+          "description": "auto = booked by itself, manual = pay and tick off, variable = bill with changing amount."
+        },
         "reminders": {
-          "name": "Send reminders"
+          "name": "Reminders",
+          "description": "Empty = default by execution (automatic: off)."
+        },
+        "abo": {
+          "name": "Is a subscription",
+          "description": "Empty = by category (streaming/software)."
         },
         "auto_advance": {
           "name": "Paid automatically"
@@ -670,7 +715,7 @@
     },
     "mark_paid": {
       "name": "Mark as paid",
-      "description": "Books the payment and advances the due date.",
+      "description": "Advances the due date and books the payment (variable bill without amount: only marked done).",
       "fields": {
         "subscription": {
           "name": "Entry",
@@ -679,6 +724,10 @@
         "book": {
           "name": "Book",
           "description": "Off = only mark as paid, without a booking (e.g. when the balance already includes it)."
+        },
+        "amount": {
+          "name": "Actual amount",
+          "description": "Books exactly this amount (e.g. the real power bill). Without an amount a variable bill is only marked done."
         }
       }
     },

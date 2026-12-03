@@ -80,7 +80,9 @@ def _edit_card(ids: Any, title: str, booking: bool = False) -> dict[str, Any] | 
             _row(ids.hub("text", "form_description"), "Name"),
             _row(ids.hub("date", "form_date"), "Nächste Fälligkeit"),
             _row(ids.hub("select", "form_interval"), "Intervall"),
-            _row(ids.hub("number", "form_reminder_days"), "Erinnerung (Tage vorher)"),
+            _row(ids.hub("select", "form_mode"), "Ausführung"),
+            _row(ids.hub("select", "form_abo"), "Abo?"),
+            _row(ids.hub("number", "form_reminder_days"), "Erinnerung (Tage vorher, 0 = aus)"),
         ]
     )
     return _entities(
@@ -348,11 +350,14 @@ def build_dashboard(
         "{% set s = states[e] %}{% if s and s.state not in ['unknown','unavailable'] %}"
         "{% set ns.rows = ns.rows + [s] %}{% endif %}{% endfor %}"
         "{% set rows = ns.rows | sort(attribute='state') %}"
-        "{% if rows %}| Fällig | Was | Betrag | Von |\n|:--|:--|--:|:--|\n"
-        "{% for s in rows[:12] %}| {{ s.state[8:10] }}.{{ s.state[5:7] }}.{{ s.state[:4] }} "
-        "{% if s.attributes.days_until < 0 %}⚠️{% elif s.attributes.days_until <= 3 %}⏰{% endif %} | "
-        "{{ s.attributes.name }} | " + _SWISS % "s.attributes.amount" + " {{ s.attributes.currency }} | "
-        "{{ s.attributes.get('paid_from') or '–' }} |\n{% endfor %}"
+        "{% if rows %}| Fällig | Was | Betrag | Art |\n|:--|:--|--:|:--|\n"
+        "{% for s in rows[:12] %}{% set a = s.attributes %}{% set auto = a.get('mode') == 'auto' %}"
+        "| {{ s.state[8:10] }}.{{ s.state[5:7] }}.{{ s.state[:4] }} "
+        "{% if not auto and a.days_until < 0 %}⚠️{% elif not auto and a.days_until <= 3 %}⏰{% endif %} | "
+        "{{ a.name }}{{ ' 📺' if a.get('abo') }} | {{ '≈ ' if a.get('mode') == 'variable' }}"
+        + _SWISS % "a.amount" + " {{ a.currency }} | "
+        "{{ a.get('badge') or a.get('paid_from') or '–' }} |\n{% endfor %}"
+        "\n\n🔄 läuft automatisch · ✋ selbst zahlen · 🧾 Betrag offen · 📺 Abo · ⏰ bald fällig · ⚠️ überfällig"
         "{% else %}Keine anstehenden Zahlungen.{% endif %}"
     )
 
@@ -391,7 +396,7 @@ def build_dashboard(
                 if enhanced
                 else _entities("💰 Kontostände", balances, state_color=False),
                 {"type": "markdown", "title": "📅 Nächste Zahlungen", "content": upcoming_md},
-                {"type": "todo-list", "entity": ids.hub("todo", "open_payments"), "title": "✅ Offen (abhaken = bezahlt)"}
+                {"type": "todo-list", "entity": ids.hub("todo", "open_payments"), "title": "✅ Zu erledigen (abhaken = erledigt)"}
                 if ids.hub("todo", "open_payments") else None,
                 {"type": "horizontal-stack", "cards": gauges} if gauges else None,
                 {"type": "markdown", "title": "📊 Monat im Griff", "content": budget_md},
@@ -412,9 +417,12 @@ def build_dashboard(
             _row(ids.hub("text", "form_description"), "Beschreibung"),
             _row(ids.hub("date", "form_date"), "Datum"),
             _press(ids.hub("button", "save_booking"), "Buchung speichern", "Speichern"),
-            {"type": "section", "label": "Als Abo (Beschreibung = Name, Datum = erste Fälligkeit)"},
+            {"type": "section", "label": "Als Abo / Fixkosten (Beschreibung = Name, Datum = erste Fälligkeit)"},
             _row(ids.hub("select", "form_interval"), "Intervall"),
-            _press(ids.hub("button", "save_subscription"), "Als Abo speichern", "Speichern"),
+            _row(ids.hub("select", "form_mode"), "Ausführung"),
+            _row(ids.hub("select", "form_abo"), "Abo?"),
+            _row(ids.hub("number", "form_reminder_days"), "Erinnerung (Tage vorher, 0 = aus)"),
+            _press(ids.hub("button", "save_subscription"), "Als Abo / Fixkosten speichern", "Speichern"),
         ],
     )
     budgets = _entities(
@@ -505,7 +513,9 @@ def build_dashboard(
                             [
                                 {"type": "section", "label": f"Push an: {notify_label}"},
                                 _press(ids.hub("button", "check_reminders"), "Fällige jetzt prüfen", "Prüfen", "mdi:bell-check"),
-                                {"type": "section", "label": "Wie viele Tage vorher: pro Posten rechts unter Bearbeiten (0 = keine Erinnerung). Erinnert wird zusätzlich am Fälligkeitstag und solange überfällig."},
+                                {"type": "section", "label": "🔄 Automatisch: wird am Fälligkeitstag selbst verbucht, keine Erinnerung (außer eingeschaltet: dann einmal vorab)."},
+                                {"type": "section", "label": "✋ Manuell / 🧾 Variabel: Erinnerung X Tage vorher, am Fälligkeitstag und täglich solange überfällig. Variabel: Betrag selbst als Buchung erfassen (Text = Name des Postens), dann abhaken."},
+                                {"type": "section", "label": "Tage vorher und Ausführung: pro Posten rechts unter Bearbeiten (0 = keine Erinnerung)."},
                             ]
                             if ids.hub("button", "check_reminders") else [],
                         ),
@@ -603,6 +613,7 @@ _FMT = "{{% macro f(x) %}}{{{{ '{{:,.2f}}'.format(x or 0) | replace(',', \"'\") 
 _MONTHS = "['', 'Jan', 'Feb', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug', 'Sept', 'Okt', 'Nov', 'Dez']"
 _STATUS = "{'paid': '✅', 'open': '⏳', 'overdue': '⚠️', 'none': '📅'}"
 _INTERVALS = str(INTERVAL_LABELS_DE)
+_MODES = str({"auto": "🔄 Auto", "manual": "✋ Manuell", "variable": "🧾 Variabel"})
 
 
 def _fixed_table(entity_id: str, group: str, currency: str) -> str:
@@ -673,7 +684,7 @@ def _fixed_next(entity_id: str, count: int = 6) -> str:
         "{% if items %}<table width=\"100%\">"
         f"{{% for i in items[:{count}] %}}{{% set d = i.next_due %}}"
         "<tr><td>{{ d[8:10] }}.{{ d[5:7] }}.{{ d[:4] }}</td><td>{{ i.name }}</td>"
-        '<td align="right">{{ f(i.amount) }} {{ i.currency }}</td></tr>{% endfor %}</table>'
+        '<td align="right">{{ "≈ " if i.variable }}{{ f(i.amount) }} {{ i.currency }}</td><td>{{ i.badge }}</td></tr>{% endfor %}</table>'
         "{% else %}Keine Fixkosten.{% endif %}"
     )
 
@@ -684,20 +695,22 @@ def _fixed_list(entity_id: str, currency: str) -> str:
     return (
         f"### {_flag(currency)} {currency}\n\n"
         + _FMT.format()
-        + f"{{% set iv = {_INTERVALS} %}}{{% set st = {_STATUS} %}}"
+        + f"{{% set iv = {_INTERVALS} %}}{{% set st = {_STATUS} %}}{{% set md = {_MODES} %}}"
         f"{{% set items = (state_attr('{entity_id}', 'items') or []) | selectattr('currency', 'eq', '{currency}')"
         " | sort(attribute='next_due') | list %}"
         '{% if items %}<table width="100%"><tr><th align="left">Fällig</th><th align="left">Posten</th>'
         '<th align="left">Intervall</th><th align="right">Betrag</th><th align="right">Ø / Monat</th>'
-        '<th align="left">An / von</th><th align="center">Status</th></tr>'
+        '<th align="left">An / von</th><th align="left">Art</th><th align="center">Status</th></tr>'
         "{% for i in items %}{% set d = i.next_due %}"
         "<tr><td>{{ d[8:10] }}.{{ d[5:7] }}.{{ d[:4] }}</td><td>{{ '📺 ' if i.abo }}{{ i.name }}</td>"
-        "<td>{{ iv.get(i.interval, i.interval) }}</td>@R{{ f(i.amount) }}</td>@R{{ f(i.per_month) }}</td>"
+        "<td>{{ iv.get(i.interval, i.interval) }}</td>@R{{ '≈ ' if i.variable }}{{ f(i.amount) }}</td>@R{{ f(i.per_month) }}</td>"
         "<td>{{ ('→ ' ~ i.payee) if i.payee else ((i.paid_from or '–').split(' · ') | last) }}</td>"
+        "<td>{{ md.get(i.mode, '') }}</td>"
         '<td align="center">{{ st[i.status] }}</td></tr>{% endfor %}'
         "<tr><td><b>Total</b></td><td></td><td></td><td></td>@R<b>{{ f(items | sum(attribute='per_month')) }}</b></td>"
-        "<td></td><td></td></tr></table>"
-        "\n\n✅ bezahlt · ⏳ offen · ⚠️ überfällig · 📅 noch nicht fällig · 📺 Abo"
+        "<td></td><td></td><td></td></tr></table>"
+        "\n\n✅ bezahlt · ⏳ offen · ⚠️ überfällig · 📅 noch nicht fällig · 📺 Abo · "
+        "🔄 automatisch · ✋ manuell · 🧾 variabel (≈ Ø der letzten Zahlungen bzw. Schätzung)"
         "{% else %}Keine Fixkosten in " + currency + ".{% endif %}"
     ).replace("@R", r)
 

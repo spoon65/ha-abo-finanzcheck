@@ -9,6 +9,8 @@ from datetime import date, timedelta
 from typing import Any
 
 from .const import (
+    ABO_CATEGORIES,
+    CONF_ABO,
     CONF_AMOUNT,
     CONF_AUTO_ADVANCE,
     CONF_CATEGORY,
@@ -18,6 +20,7 @@ from .const import (
     CONF_ACCOUNT,
     CONF_BANK,
     CONF_CREDIT_LIMIT,
+    CONF_MODE,
     CONF_NOTES,
     CONF_PAYEE,
     CONF_OPENING_BALANCE,
@@ -28,6 +31,10 @@ from .const import (
     DEFAULT_REMINDER_DAYS,
     INTERVAL_MONTHS,
     INTERVAL_WEEKS,
+    MODE_AUTO,
+    MODE_MANUAL,
+    MODE_VARIABLE,
+    MODES,
     MONTHLY_FACTOR,
     TYPE_EXPENSE,
     TYPE_INCOME,
@@ -54,16 +61,31 @@ class Subscription:
     start_date: date
     category: str
     reminder_days: int
-    auto_advance: bool
+    mode: str
     notes: str
     entry_type: str = TYPE_EXPENSE
     reminders: bool = True
     payment_source: str | None = None
     payee: str = ""
+    abo: bool = False
+    # Variable bills: the entered estimate (``amount`` is the average of real payments)
+    estimate: float | None = None
 
     @classmethod
     def from_data(cls, subentry_id: str, title: str, data: Mapping[str, Any]) -> Subscription:
-        """Build from subentry data."""
+        """Build from subentry data.
+
+        Older entries only know ``auto_advance``: True -> auto, False -> manual.
+        Reminders default to off for automatic entries, on otherwise.
+        """
+        mode = data.get(CONF_MODE)
+        if mode not in MODES:
+            mode = MODE_AUTO if data.get(CONF_AUTO_ADVANCE, True) else MODE_MANUAL
+        reminders = data.get(CONF_REMINDERS)
+        if reminders is None:
+            reminders = mode != MODE_AUTO
+        category = data.get(CONF_CATEGORY, "other")
+        abo = data.get(CONF_ABO)
         return cls(
             subentry_id=subentry_id,
             name=title,
@@ -71,15 +93,30 @@ class Subscription:
             currency=data[CONF_CURRENCY],
             interval=data[CONF_INTERVAL],
             start_date=date.fromisoformat(data[CONF_START_DATE]),
-            category=data.get(CONF_CATEGORY, "other"),
+            category=category,
             reminder_days=int(data.get(CONF_REMINDER_DAYS, DEFAULT_REMINDER_DAYS)),
-            auto_advance=bool(data.get(CONF_AUTO_ADVANCE, True)),
-            notes=data.get(CONF_NOTES, ""),
+            mode=mode,
+            notes=data.get(CONF_NOTES) or "",
             entry_type=data.get(CONF_ENTRY_TYPE, TYPE_EXPENSE),
-            reminders=bool(data.get(CONF_REMINDERS, True)),
+            reminders=bool(reminders),
             payment_source=data.get(CONF_PAYMENT_SOURCE) or None,
             payee=(data.get(CONF_PAYEE) or "").strip(),
+            abo=bool(abo) if abo is not None else category in ABO_CATEGORIES,
         )
+
+    @property
+    def auto_advance(self) -> bool:
+        """Booked and advanced automatically on the due date."""
+        return self.mode == MODE_AUTO
+
+    @property
+    def is_variable(self) -> bool:
+        return self.mode == MODE_VARIABLE
+
+    @property
+    def needs_action(self) -> bool:
+        """You have to do something (pay / check the bill / confirm the income)."""
+        return self.mode in (MODE_MANUAL, MODE_VARIABLE)
 
     @property
     def is_income(self) -> bool:

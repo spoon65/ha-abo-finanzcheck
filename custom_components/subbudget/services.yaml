@@ -156,12 +156,16 @@ add_subscription:
           min: 0
           max: 60
           mode: box
+    mode:
+      default: auto
+      selector:
+        select:
+          translation_key: mode
+          options: [auto, manual, variable]
     reminders:
-      default: true
       selector:
         boolean:
-    auto_advance:
-      default: true
+    abo:
       selector:
         boolean:
     notes:
@@ -181,6 +185,12 @@ mark_paid:
       default: true
       selector:
         boolean:
+    amount:
+      selector:
+        number:
+          min: 0
+          step: 0.01
+          mode: box
 get_transactions:
   fields:
     start:

@@ -138,6 +138,22 @@ Die Zahlen stehen als Attribut `month_overview` am Sensor „Budget genutzt“ d
 
 `subbudget.mark_paid` mit `book: false` setzt nur die Fälligkeit weiter, ohne Buchung. Praktisch, wenn der Kontostand die Zahlung schon enthält.
 
+## 🔄 Ausführungsart: automatisch, manuell, variabel (ab v2.12)
+
+Jeder wiederkehrende Posten hat eine **Ausführung**:
+
+| Ausführung | Beispiele | Am Fälligkeitstag | Erinnerung (Standard) | In „Zu erledigen“ |
+|---|---|---|---|---|
+| 🔄 **Automatisch** | Dauerauftrag (AHV), Lastschrift, Abo per Karte (Spotify · Visa), fixer Lohn | wird **selbst verbucht**, Datum springt weiter | **aus** (einschaltbar: dann ein Hinweis vorab, kein Nachhaken) | nein |
+| ✋ **Manuell** | Miete per E-Banking, Haushaltsgeld | wartet aufs Abhaken, Abhaken bucht den festen Betrag | X Tage vorher, am Tag, täglich solange überfällig | ja |
+| 🧾 **Variabel** | Strom, Wasser, Nebenkosten | wartet aufs Abhaken, **Abhaken bucht nichts** | „Rechnung prüfen, Betrag erfassen & bezahlen“ | ja, mit „Betrag offen“ |
+
+- **Variable Rechnungen:** Du erfasst die echte Zahlung als normale Buchung. Enthält der Text den Namen oder den Empfänger des Postens (z. B. „Strom Nov“ oder „EKZ Rechnung“), wird sie dem Posten zugeordnet. Danach rechnet SubBudget mit dem **Ø der letzten 3 echten Zahlungen** statt mit der Schätzung, also auch bei „Ø / Monat“, „noch offen“ und im Budget. Alternativ: `subbudget.mark_paid` mit `amount: 95.50` bucht genau diesen Betrag.
+- **Abo-Haken:** Pro Posten einstellbar, ob er zur Abo-Gruppe gehört (z. B. auch Fitness oder Zeitung). Ohne Angabe gilt: Streaming und Software sind Abos.
+- **Nächste Zahlungen** zeigt zu jedem Posten ein Badge, z. B. `🔄 Auto-Abbuchung · 💳 Visa`, `✋ Manuell · Privatkonto` oder `🧾 Betrag offen (Ø)`.
+- **Bestehende Posten** werden automatisch übernommen: „Automatisch abgebucht“ an → Automatisch, aus → Manuell. Eine bisher gespeicherte Erinnerungs-Einstellung bleibt erhalten. Wer die Abo-Hinweise loswerden will, setzt im Tab Fixkosten unter Bearbeiten „Erinnerung“ auf 0.
+- Automatische Posten werden jetzt **am Fälligkeitstag selbst** verbucht (bisher am Tag danach).
+
 ## ✏️ Bearbeiten und Löschen im Dashboard (ab v2.9)
 
 Jeder Tab hat eine Aufgabe:

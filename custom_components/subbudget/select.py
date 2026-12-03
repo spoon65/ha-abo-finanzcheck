@@ -15,6 +15,9 @@ from .const import (
     ENTRY_TYPES,
     EXPENSE_CATEGORIES,
     INTERVALS,
+    MODE_AUTO,
+    MODE_LABELS_DE,
+    MODES,
     TRANSACTION_CATEGORIES,
     TYPE_EXPENSE,
     TYPE_INCOME,
@@ -32,6 +35,10 @@ _LABELS: dict[str, str] = {
     TYPE_EXPENSE: "Ausgabe",
     TYPE_INCOME: "Einnahme",
     "account": "Kontowährung",
+    **MODE_LABELS_DE,
+    "cat": "Nach Kategorie (Streaming / Software)",
+    "yes": "Ja, ist ein Abo",
+    "no": "Nein, Fixkosten",
 }
 SOURCE_ALL = "Alle Konten & Karten"
 
@@ -49,6 +56,8 @@ async def async_setup_entry(
             DraftSelect(m, "form_category", "category", lambda: TRANSACTION_CATEGORIES, "other", "mdi:shape"),
             DraftSelect(m, "form_currency", "currency", lambda: ["account", *CURRENCIES], "account", "mdi:currency-sign"),
             DraftSelect(m, "form_interval", "interval", lambda: INTERVALS, "monthly", "mdi:repeat"),
+            DraftSelect(m, "form_mode", "mode", lambda: MODES, MODE_AUTO, "mdi:robot-outline"),
+            DraftSelect(m, "form_abo", "abo", lambda: ["cat", "yes", "no"], "cat", "mdi:television-classic"),
             DraftSelect(m, "budget_currency", "budget_currency", lambda: CURRENCIES, CURRENCY_CHF, "mdi:currency-sign"),
             DraftSelect(
                 m, "budget_category", "budget_category",

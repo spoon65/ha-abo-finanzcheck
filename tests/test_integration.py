@@ -38,7 +38,8 @@ async def test_config_and_subentry_flow(hass: HomeAssistant, aioclient_mock: Aio
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
         {"name": "Netflix", "amount": 419.0, "currency": "THB", "interval": "monthly",
-         "start_date": "2026-12-05", "category": "streaming", "reminder_days": 3, "auto_advance": True},
+         "start_date": "2026-12-05", "category": "streaming", "reminder_days": 3, "mode": "auto",
+         "reminders": "default", "abo": True},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -61,7 +62,7 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
                       "reminders": False, "auto_advance": True}),
             ConfigSubentryData(subentry_type="subscription", title="Swisscom", unique_id=None,
                 data={"amount": 60.0, "currency": "CHF", "interval": "monthly", "start_date": "2026-10-05",
-                      "category": "telecom", "reminder_days": 3, "auto_advance": True}),
+                      "category": "telecom", "reminder_days": 3, "auto_advance": True, "reminders": True}),
             ConfigSubentryData(subentry_type="subscription", title="Condo", unique_id=None,
                 data={"amount": 12000.0, "currency": "THB", "interval": "yearly", "start_date": "2026-11-30",
                       "category": "housing", "reminder_days": 7, "auto_advance": False}),
@@ -115,11 +116,12 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     assert hass.states.get("sensor.chf_budget_used").attributes["forecast"] == 60.0
 
     # open payments to-do list
+    # only the manual one is a to-do; the direct debit (Swisscom) is booked by itself
     todo = hass.states.get("todo.subbudget_open_payments")
-    assert todo.state == "2"
+    assert todo.state == "1"
     resp = await hass.services.async_call("todo", "get_items", {"entity_id": "todo.subbudget_open_payments"}, blocking=True, return_response=True)
     items = resp["todo.subbudget_open_payments"]["items"]
-    assert [i["summary"] for i in items] == ["Condo – 12,000.00 THB", "Swisscom – 60.00 CHF"]
+    assert [i["summary"] for i in items] == ["Condo – 12'000.00 THB"]
     print(items)
 
     events = async_capture_events(hass, EVENT_PAYMENT_DUE)
@@ -129,10 +131,10 @@ async def test_entities_reminders(hass: HomeAssistant, aioclient_mock: AiohttpCl
     assert names == ["Condo", "Swisscom"], names
     print([e.data["message"] for e in events])
 
-    await hass.services.async_call("todo", "update_item", {"entity_id": "todo.subbudget_open_payments", "item": "Condo – 12,000.00 THB", "status": "completed"}, blocking=True)
+    await hass.services.async_call("todo", "update_item", {"entity_id": "todo.subbudget_open_payments", "item": "Condo – 12'000.00 THB", "status": "completed"}, blocking=True)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.condo_next_payment").state == "2027-11-30"
-    assert hass.states.get("todo.subbudget_open_payments").state == "1"
+    assert hass.states.get("todo.subbudget_open_payments").state == "0"
     assert val("thb_still_open_this_month") == 0.0
 
     # calendar

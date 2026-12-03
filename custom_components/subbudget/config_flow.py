@@ -22,6 +22,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CATEGORIES,
+    ABO_CATEGORIES,
+    CONF_ABO,
     CONF_ACCOUNT,
     CONF_AMOUNT,
     CONF_AUTO_ADVANCE,
@@ -33,6 +35,10 @@ from .const import (
     CONF_ENTRY_TYPE,
     CONF_INTERVAL,
     CONF_MANUAL_RATE,
+    CONF_MODE,
+    MODE_AUTO,
+    MODE_MANUAL,
+    MODES,
     CONF_NOTES,
     CONF_PAYEE,
     CONF_NOTIFY_ACTION,
@@ -237,8 +243,21 @@ def _subscription_schema(entry: ConfigEntry) -> vol.Schema:
             vol.Required(CONF_REMINDER_DAYS, default=DEFAULT_REMINDER_DAYS): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=0, max=60, step=1, mode=selector.NumberSelectorMode.BOX)
             ),
-            vol.Required(CONF_REMINDERS, default=True): selector.BooleanSelector(),
-            vol.Required(CONF_AUTO_ADVANCE, default=True): selector.BooleanSelector(),
+            vol.Required(CONF_MODE, default=MODE_AUTO): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=MODES,
+                    translation_key="mode",
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Required(CONF_REMINDERS, default=REMINDERS_DEFAULT): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[REMINDERS_DEFAULT, "on", "off"],
+                    translation_key="reminders",
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Required(CONF_ABO, default=False): selector.BooleanSelector(),
             vol.Optional(CONF_NOTES): selector.TextSelector(
                 selector.TextSelectorConfig(multiline=True)
             ),
@@ -246,11 +265,37 @@ def _subscription_schema(entry: ConfigEntry) -> vol.Schema:
     )
 
 
+REMINDERS_DEFAULT = "default"
+
+
+def form_values(data: dict[str, Any]) -> dict[str, Any]:
+    """Stored subscription data -> form values (also for entries from older versions)."""
+    values = dict(data)
+    if values.get(CONF_MODE) not in MODES:
+        values[CONF_MODE] = MODE_AUTO if values.get(CONF_AUTO_ADVANCE, True) else MODE_MANUAL
+    reminders = values.get(CONF_REMINDERS)
+    values[CONF_REMINDERS] = REMINDERS_DEFAULT if reminders is None else ("on" if reminders else "off")
+    if CONF_ABO not in values:
+        values[CONF_ABO] = values.get(CONF_CATEGORY) in ABO_CATEGORIES
+    return values
+
+
 def clean_subscription(entry: ConfigEntry, user_input: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    """Normalise subscription input; the account's currency wins over the chosen one."""
+    """Normalise subscription input; the account's currency wins over the chosen one.
+
+    Reminders "default" is not stored, so it follows the mode (automatic: off).
+    """
     data = dict(user_input)
     name = data.pop(CONF_NAME).strip()
     data[CONF_REMINDER_DAYS] = int(data[CONF_REMINDER_DAYS])
+    reminders = data.pop(CONF_REMINDERS, REMINDERS_DEFAULT)
+    if isinstance(reminders, bool):
+        data[CONF_REMINDERS] = reminders
+    elif reminders in ("on", "off"):
+        data[CONF_REMINDERS] = reminders == "on"
+    if data.get(CONF_MODE) not in MODES:
+        data[CONF_MODE] = MODE_AUTO if data.get(CONF_AUTO_ADVANCE, True) else MODE_MANUAL
+    data[CONF_AUTO_ADVANCE] = data[CONF_MODE] == MODE_AUTO  # for older versions
     if currency := source_currency(entry, data.get(CONF_PAYMENT_SOURCE)):
         data[CONF_CURRENCY] = currency
     else:
@@ -289,7 +334,7 @@ class SubscriptionSubentryFlow(ConfigSubentryFlow):
                 return self.async_update_and_abort(
                     self._get_entry(), subentry, title=name, data=data
                 )
-        suggested = user_input or {CONF_NAME: subentry.title, **subentry.data}
+        suggested = user_input or {CONF_NAME: subentry.title, **form_values(dict(subentry.data))}
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(_subscription_schema(self._get_entry()), suggested),

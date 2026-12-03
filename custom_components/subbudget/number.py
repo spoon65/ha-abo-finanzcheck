@@ -82,5 +82,5 @@ class ReminderDaysNumber(DraftNumber):
 
     @property
     def native_value(self) -> float:
-        value = self.manager.draft.get("reminder_days")
-        return 0 if value is None else value
+        # unset: default of the chosen mode (automatic = no reminder, otherwise 3 days)
+        return self.manager.draft_reminder_days()
