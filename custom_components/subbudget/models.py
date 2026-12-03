@@ -133,6 +133,14 @@ class Subscription:
             return day + timedelta(weeks=INTERVAL_WEEKS[self.interval])
         return add_months(day, INTERVAL_MONTHS[self.interval], self.start_date.day)
 
+    def period_key(self, day: date) -> tuple[int, int]:
+        """Billing period a date falls into (month, quarter, year, week …)."""
+        if self.interval in INTERVAL_WEEKS:
+            year, week, _ = day.isocalendar()
+            return (year, (week - 1) // INTERVAL_WEEKS[self.interval])
+        months = INTERVAL_MONTHS[self.interval]
+        return (day.year, (day.month - 1) // months)
+
     def occurrences(self, start: date, end: date) -> Iterator[date]:
         """Yield all due dates in [start, end]."""
         current = self.start_date

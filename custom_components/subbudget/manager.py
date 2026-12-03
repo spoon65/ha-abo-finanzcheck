@@ -117,6 +117,7 @@ class SubBudgetManager:
         self.entry = entry
         self._store = store
         self._state: dict[str, dict[str, Any]] = {}
+        self._known_real: dict[str, bool] = {}
         self.last_rate: float | None = None
         # {"CHF": {"_total": 3000, "food": 600}, "THB": {...}}
         self.budgets: dict[str, dict[str, float]] = {}
@@ -181,67 +182,94 @@ class SubBudgetManager:
         self._refresh_variable()
 
     def _refresh_variable(self) -> None:
-        """Variable bills plan with the average of their last real payments.
+        """Estimated entries plan with what was really paid per period.
 
-        ``estimate`` keeps the entered amount; it is only used until the first
-        payment is booked or linked.
+        All bookings linked to the entry are summed per billing period (one
+        bill or many purchases, e.g. food), and the last
+        ``VARIABLE_AVERAGE_OF`` periods are averaged. The running period only
+        counts once the entry is ticked off for it. ``estimate`` keeps the
+        entered amount; it is used until real payments exist.
         """
+        today = self.today()
         for sid, sub in list(self.subscriptions.items()):
             if not sub.is_variable:
                 continue
             base = sub.estimate if sub.estimate is not None else sub.amount
-            real = sorted(
-                (t for t in self.transactions if t.subscription_id == sid and t.currency == sub.currency),
-                key=lambda t: (t.date, t.id),
-                reverse=True,
-            )[:VARIABLE_AVERAGE_OF]
-            amount = round(sum(t.amount for t in real) / len(real), 2) if real else base
+            current = sub.period_key(today)
+            last_paid = self._state.get(sid, {}).get("last_paid")
+            settled = bool(last_paid) and sub.period_key(date.fromisoformat(last_paid)) == current
+            periods: dict[tuple[int, int], float] = {}
+            for t in self.transactions:
+                if t.subscription_id != sid or t.currency != sub.currency:
+                    continue
+                key = sub.period_key(t.date)
+                if key < current or (key == current and settled):
+                    periods[key] = periods.get(key, 0.0) + t.amount
+            recent = [periods[k] for k in sorted(periods, reverse=True)[:VARIABLE_AVERAGE_OF]]
+            self._known_real[sid] = bool(recent)
+            amount = round(sum(recent) / len(recent), 2) if recent else base
             self.subscriptions[sid] = replace(sub, amount=amount, estimate=base)
 
-    def paid_count(self, sid: str) -> int:
-        """Bookings linked to an entry (real amounts of a variable bill)."""
-        return sum(1 for t in self.transactions if t.subscription_id == sid)
+    def has_real_amount(self, sid: str) -> bool:
+        """Does an estimated entry already plan with real payments (Ø)?"""
+        return self._known_real.get(sid, False)
 
     @staticmethod
-    def _matches(sub: Subscription, text: str) -> bool:
-        """Does a booking text belong to this entry (name or payee)?"""
+    def _match_score(sub: Subscription, text: str) -> float:
+        """How well a booking text fits an entry (0 = not at all).
+
+        Exact name/payee beats "name contained in text" (longer names win, so
+        "Auto Versicherung 1" beats "Auto"), which beats fuzzy similarity.
+        """
         text = text.casefold().strip()
         if not text:
-            return False
+            return 0.0
+        best = 0.0
         for key in (sub.name, sub.payee):
             key = key.casefold().strip()
-            if key and (key in text or text in key or SequenceMatcher(None, key, text).ratio() >= 0.75):
-                return True
-        return False
+            if not key:
+                continue
+            if key == text:
+                score = 3.0
+            elif key in text:
+                score = 2.0 + len(key) / 1000
+            elif len(text) >= 4 and text in key:
+                score = 1.5
+            else:
+                ratio = SequenceMatcher(None, key, text).ratio()
+                score = ratio if ratio >= 0.75 else 0.0
+            best = max(best, score)
+        return best
 
-    def _link_booking(self, tx: Transaction) -> Subscription | None:
-        """Assign a manual booking to the variable bill it pays (e.g. "Strom November")."""
+    @classmethod
+    def _matches(cls, sub: Subscription, text: str) -> bool:
+        """Does a booking text belong to this entry (name or payee)?"""
+        return cls._match_score(sub, text) > 0
+
+    def _best_entry(self, tx: Transaction) -> Subscription | None:
+        """The estimated entry a manual booking pays, if any (best match wins)."""
         if tx.subscription_id or tx.transfer_id or tx.category in NON_BUDGET_CATEGORIES:
             return None
+        best, best_score = None, 0.0
         for sub in self.subscriptions.values():
-            if (
-                sub.is_variable
-                and sub.entry_type == tx.entry_type
-                and sub.currency == tx.currency
-                and self._matches(sub, tx.description)
-            ):
-                tx.subscription_id = sub.subentry_id
-                return sub
-        return None
+            if not sub.is_variable or sub.entry_type != tx.entry_type or sub.currency != tx.currency:
+                continue
+            score = self._match_score(sub, tx.description)
+            if score > best_score:
+                best, best_score = sub, score
+        return best
+
+    def _link_booking(self, tx: Transaction) -> Subscription | None:
+        """Assign a manual booking to the estimated entry it pays (e.g. "Strom November")."""
+        if sub := self._best_entry(tx):
+            tx.subscription_id = sub.subentry_id
+        return sub
 
     def _link_recent(self, sub: Subscription, due: date) -> None:
-        """When a variable bill is ticked off: link a matching booking around its due date."""
+        """When an estimated entry is ticked off: link a matching booking around its due date."""
         start = due - timedelta(days=45)
         for tx in sorted(self.transactions, key=lambda t: t.date, reverse=True):
-            if (
-                tx.subscription_id is None
-                and tx.transfer_id is None
-                and start <= tx.date
-                and tx.entry_type == sub.entry_type
-                and tx.currency == sub.currency
-                and tx.category not in NON_BUDGET_CATEGORIES
-                and self._matches(sub, tx.description)
-            ):
+            if start <= tx.date and (best := self._best_entry(tx)) and best.subentry_id == sub.subentry_id:
                 tx.subscription_id = sub.subentry_id
                 return
 
@@ -858,7 +886,9 @@ class SubBudgetManager:
         if sub.mode == MODE_AUTO:
             text = ("💰 Auto-Eingang" if sub.is_income else "🔄 Auto-Abbuchung") + (f" · {short}" if short else "")
         elif sub.mode == MODE_VARIABLE:
-            text = "🧾 Betrag offen" + (" (Ø)" if self.paid_count(sub.subentry_id) else " (Schätzung)")
+            text = ("🧾 Ø echte Zahlungen" if self.has_real_amount(sub.subentry_id) else "🧾 Schätzung") + (
+                f" · {short}" if short else ""
+            )
         else:
             text = ("💰 Eingang bestätigen" if sub.is_income else "✋ Manuell") + (f" · {short}" if short else "")
         # automatic entries are silent by default; mark the ones with a heads-up
@@ -1075,15 +1105,28 @@ class SubBudgetManager:
             if sub.is_income or sub.currency != currency:
                 continue
             next_due = self.next_due(sub.subentry_id)
+            days = list(sub.occurrences(start, end))
+            done = sum(1 for day in days if day < next_due)
+            if not sub.is_variable:
+                fixed_planned += len(days) * sub.amount
+                fixed_paid += done * sub.amount
+                continue
+            # Estimated entry: real linked bookings this month (one bill or
+            # many purchases) replace the estimate once they exist.
             real = [
                 t.amount for t in self.transactions
                 if t.subscription_id == sub.subentry_id and start <= t.date <= end
-            ] if sub.is_variable else []
-            for day in sub.occurrences(start, end):
-                amount = real.pop(0) if real and day < next_due else sub.amount
-                fixed_planned += amount
-                if day < next_due:
-                    fixed_paid += amount
+            ]
+            spent = sum(real)
+            open_ = len(days) - done
+            if not days:
+                planned = spent
+            elif not done:
+                planned = max(spent, open_ * sub.amount)
+            else:
+                planned = (spent if real else done * sub.amount) + open_ * sub.amount
+            fixed_planned += planned
+            fixed_paid += spent if real else done * sub.amount
         variable: dict[str, float] = {}
         for t in self.transactions:
             if (
@@ -1289,7 +1332,7 @@ class SubBudgetManager:
                 message = f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} wird am {due:%d.%m.%Y} automatisch abgebucht{via} – {when}."
                 title = "ℹ️ Automatische Abbuchung"
         elif sub.mode == MODE_VARIABLE:
-            known = "Ø" if self.paid_count(sub.subentry_id) else "Schätzung"
+            known = "Ø" if self.has_real_amount(sub.subentry_id) else "Schätzung"
             message = (
                 f"{sub.name}: Rechnung prüfen, Betrag erfassen und bezahlen – fällig am {due:%d.%m.%Y}, {when} "
                 f"({known} ≈ {sub.amount:,.2f} {sub.currency}). Danach in „Zu erledigen“ abhaken."

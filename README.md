@@ -146,14 +146,15 @@ Jeder wiederkehrende Posten hat eine **Ausführung**:
 |---|---|---|---|---|
 | 🔄 **Automatisch** | Dauerauftrag (AHV), Lastschrift, Abo per Karte (Spotify · Visa), fixer Lohn | wird **selbst verbucht**, Datum springt weiter | **aus** (einschaltbar: dann ein Hinweis vorab, kein Nachhaken) | nein |
 | ✋ **Manuell** | Miete per E-Banking, Haushaltsgeld | wartet aufs Abhaken, Abhaken bucht den festen Betrag | am Fälligkeitstag (oder X Tage vorher), dann täglich bis abgehakt | ja |
-| 🧾 **Variabel** | Strom, Wasser, Nebenkosten | wartet aufs Abhaken, **Abhaken bucht nichts** | „Rechnung prüfen, Betrag erfassen & bezahlen“ | ja, mit „Betrag offen“ |
+| 🧾 **Variabel / Schätzung** | Strom, Wasser, Food, Haushaltsgeld, alles mit geschätztem Budget-Betrag | wartet aufs Abhaken, **Abhaken bucht nichts** | am Fälligkeitstag, dann täglich bis abgehakt | ja, mit „Schätzung ≈ …“ |
 
-- **Variable Rechnungen:** Du erfasst die echte Zahlung als normale Buchung. Enthält der Text den Namen oder den Empfänger des Postens (z. B. „Strom Nov“ oder „EKZ Rechnung“), wird sie dem Posten zugeordnet. Danach rechnet SubBudget mit dem **Ø der letzten 3 echten Zahlungen** statt mit der Schätzung, also auch bei „Ø / Monat“, „noch offen“ und im Budget. Alternativ: `subbudget.mark_paid` mit `amount: 95.50` bucht genau diesen Betrag.
+- **Variable Rechnungen:** Du erfasst die echte Zahlung als normale Buchung. Enthält der Text den Namen oder den Empfänger des Postens (z. B. „Strom Nov“ oder „EKZ Rechnung“), wird sie dem Posten zugeordnet. Danach rechnet SubBudget mit dem **Ø der letzten 3 Perioden** (z. B. Monate) statt mit der Schätzung. Pro Periode werden alle zugeordneten Buchungen addiert, ein Food-Budget mit vielen Einkäufen zählt also als Monatssumme. Die laufende Periode zählt erst, wenn der Posten abgehakt ist. Passen mehrere Posten zum Text, gewinnt der genaueste („Auto Versicherung“ vor „Auto“). Das gilt, also auch bei „Ø / Monat“, „noch offen“ und im Budget. Alternativ: `subbudget.mark_paid` mit `amount: 95.50` bucht genau diesen Betrag.
 - **Abo-Haken:** Pro Posten einstellbar, ob er zur Abo-Gruppe gehört (z. B. auch Fitness oder Zeitung). Ohne Angabe gilt: Streaming und Software sind Abos.
-- **Nächste Zahlungen** zeigt zu jedem Posten ein Badge, z. B. `🔄 Auto-Abbuchung · 💳 Visa`, `✋ Manuell · Privatkonto` oder `🧾 Betrag offen (Ø)`.
+- **Nächste Zahlungen** zeigt zu jedem Posten ein Badge, z. B. `🔄 Auto-Abbuchung · 💳 Visa`, `✋ Manuell · Privatkonto` oder `🧾 Schätzung · Sparkonto` (`🧾 Ø echte Zahlungen`, sobald echte Zahlungen da sind).
 - **Bestehende Posten** werden automatisch übernommen: „Automatisch abgebucht“ an → Automatisch, aus → Manuell. Eine bisher gespeicherte Erinnerungs-Einstellung bleibt erhalten. Wer die Abo-Hinweise loswerden will, setzt im Tab Fixkosten unter Bearbeiten „Erinnerung“ auf 0.
 - Automatische Posten werden jetzt **am Fälligkeitstag selbst** verbucht (bisher am Tag danach).
 - **Erinnerung** (ab v2.12.3): Auswahl *Aus / Am Fälligkeitstag / 1–14 Tage vorher*. Standard: manuell und variabel am Fälligkeitstag, automatisch aus. Automatisch mit „Am Fälligkeitstag“ meldet einmal „heute abgebucht“.
+- **Schätzungen** (ab v2.13): Variable Posten rechnen pro Periode (Summe aller Buchungen) statt pro Einzelzahlung, und die Monatsübersicht zählt nichts doppelt: geplant ist der höhere Wert aus Schätzung und bisher Bezahltem.
 - **Letzte Beschreibungen** (ab v2.12.1): Im Formular „Neu erfassen“ eine frühere Beschreibung wählen. Text, Kategorie, Art und Konto werden übernommen, damit dieselbe Firma immer gleich heißt (nicht einmal „Wasser“ und dann „Wasser PWA“).
 
 ## ✏️ Bearbeiten und Löschen im Dashboard (ab v2.9)

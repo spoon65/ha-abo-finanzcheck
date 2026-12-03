@@ -66,8 +66,8 @@ class OpenPaymentsTodo(SubBudgetEntity, TodoListEntity):
             conv = m.convert(sub.amount, sub.currency, other)
             parts = [m.source_label(sub.payment_source) or f"Konto {sub.currency}"]
             if sub.is_variable:
-                known = "Ø" if m.paid_count(sub.subentry_id) else "Schätzung"
-                summary = f"{sub.name} – Betrag offen ({known} ≈ {fmt_money(sub.amount)} {sub.currency})"
+                known = "Ø" if m.has_real_amount(sub.subentry_id) else "Schätzung"
+                summary = f"{sub.name} – {known} ≈ {fmt_money(sub.amount)} {sub.currency}"
                 parts.append(
                     "Rechnung prüfen, Betrag als Buchung erfassen und bezahlen, dann abhaken"
                 )

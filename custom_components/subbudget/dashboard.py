@@ -357,7 +357,7 @@ def build_dashboard(
         "{{ a.name }}{{ ' 📺' if a.get('abo') }} | {{ '≈ ' if a.get('mode') == 'variable' }}"
         + _SWISS % "a.amount" + " {{ a.currency }} | "
         "{{ a.get('badge') or a.get('paid_from') or '–' }} |\n{% endfor %}"
-        "\n\n🔄 läuft automatisch · ✋ selbst zahlen · 🧾 Betrag offen · 📺 Abo · ⏰ bald fällig · ⚠️ überfällig"
+        "\n\n🔄 läuft automatisch · ✋ selbst zahlen · 🧾 Schätzung (Betrag variabel) · 📺 Abo · ⏰ bald fällig · ⚠️ überfällig"
         "{% else %}Keine anstehenden Zahlungen.{% endif %}"
     )
 

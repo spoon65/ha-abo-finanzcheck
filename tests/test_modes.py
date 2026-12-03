@@ -82,14 +82,14 @@ async def test_modes_model_and_lists(hass: HomeAssistant, aioclient_mock: Aiohtt
     assert m.transactions == []
 
     # to-do list: only things you have to do (manual + variable)
-    assert await _todo(hass) == ["Miete – 1'500.00 CHF", "Strom – Betrag offen (Schätzung ≈ 80.00 CHF)"]
+    assert await _todo(hass) == ["Miete – 1'500.00 CHF", "Strom – Schätzung ≈ 80.00 CHF"]
 
     # badges for "Nächste Zahlungen"
     spotify = hass.states.get("sensor.spotify_next_payment").attributes
     assert spotify["badge"] == "🔄 Auto-Abbuchung · 💳 Visa" and spotify["mode"] == "auto" and spotify["abo"]
     assert hass.states.get("sensor.lohn_next_payment").attributes["badge"].startswith("💰 Auto-Eingang")
     assert hass.states.get("sensor.miete_next_payment").attributes["badge"].startswith("✋ Manuell")
-    assert hass.states.get("sensor.strom_next_payment").attributes["badge"] == "🧾 Betrag offen (Schätzung)"
+    assert hass.states.get("sensor.strom_next_payment").attributes["badge"] == "🧾 Schätzung · Privatkonto"
 
     # fixed costs: Abo flag instead of category, mode per item
     items = {i["name"]: i for i in hass.states.get("sensor.subbudget_fixed_costs_per_month").attributes["items"]}
@@ -152,9 +152,9 @@ async def test_variable_bill(hass: HomeAssistant, aioclient_mock: AiohttpClientM
                                            "description": "EKZ Rechnung November"}, return_response=True)
     tx = next(t for t in m.transactions if t.description == "EKZ Rechnung November")
     assert tx.subscription_id == "sub_strom"
-    # the estimate is replaced by the real amount (average of real payments)
-    assert m.subscriptions["sub_strom"].amount == 95.5 and m.subscriptions["sub_strom"].estimate == 80.0
-    assert hass.states.get("sensor.strom_next_payment").attributes["badge"] == "🧾 Betrag offen (Ø)"
+    # the running month still plans with the estimate until it is ticked off
+    assert m.subscriptions["sub_strom"].amount == 80.0 and m.subscriptions["sub_strom"].estimate == 80.0
+    assert hass.states.get("sensor.strom_next_payment").attributes["badge"] == "🧾 Schätzung · Privatkonto"
 
     # tick it off: marked done, no second booking
     count = len(m.transactions)
@@ -164,6 +164,9 @@ async def test_variable_bill(hass: HomeAssistant, aioclient_mock: AiohttpClientM
     assert len(m.transactions) == count
     assert m.next_due("sub_strom").isoformat() == "2027-01-06"
     assert not any(i.startswith("Strom") for i in await _todo(hass))
+    # ticked off: the real amount replaces the estimate
+    assert m.subscriptions["sub_strom"].amount == 95.5
+    assert hass.states.get("sensor.strom_next_payment").attributes["badge"] == "🧾 Ø echte Zahlungen · Privatkonto"
 
     # next month: tick first, book afterwards -> still linked; average of real payments
     freezer.move_to("2027-01-07 08:00:00+00:00")
@@ -177,11 +180,12 @@ async def test_variable_bill(hass: HomeAssistant, aioclient_mock: AiohttpClientM
     await call(DOMAIN, "mark_paid", {"subscription": "Strom", "amount": 90.0})
     last = m.transactions[-1]
     assert last.amount == 90.0 and last.subscription_id == "sub_strom"
-    assert m.subscriptions["sub_strom"].amount == round((104.5 + 90.0 + 95.5) / 3, 2)
+    # payments are summed per month (December 95.5, January 104.5 + 90), then averaged
+    assert m.subscriptions["sub_strom"].amount == 145.0
 
     # monthly average uses the real amounts, not the old estimate
     fixed = {i["name"]: i for i in hass.states.get("sensor.subbudget_fixed_costs_per_month").attributes["items"]}
-    assert fixed["Strom"]["amount"] == round((104.5 + 90.0 + 95.5) / 3, 2)
+    assert fixed["Strom"]["amount"] == 145.0
 
     # deleting a real payment recalculates the average
     await call(DOMAIN, "delete_transaction", {"transaction_id": last.id}, return_response=True)
