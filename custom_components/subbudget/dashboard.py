@@ -413,6 +413,7 @@ def build_dashboard(
             _row(ids.hub("select", "form_entry_type"), "Art (Ausgabe / Einnahme)"),
             _row(ids.hub("number", "form_amount"), "Betrag"),
             _row(ids.hub("select", "form_currency"), "Währung"),
+            _row(ids.hub("select", "form_recent"), "Letzte Beschreibungen (übernimmt Text, Kategorie, Konto)"),
             _row(ids.hub("select", "form_category"), "Kategorie"),
             _row(ids.hub("text", "form_description"), "Beschreibung"),
             _row(ids.hub("date", "form_date"), "Datum"),

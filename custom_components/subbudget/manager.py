@@ -1355,6 +1355,46 @@ class SubBudgetManager:
         # default: first account
         return next(iter(self.accounts), None)
 
+    RECENT_NONE = "– Vorlage wählen –"
+
+    def recent_descriptions(self, limit: int = 30) -> dict[str, Transaction | None]:
+        """Booking texts used before (newest first), plus names of the fixed costs.
+
+        Picking one in the form reuses the exact text, so the same payee
+        always gets the same description.
+        """
+        seen: dict[str, Transaction | None] = {}
+        keys: set[str] = set()
+        for t in sorted(self.transactions, key=lambda t: (t.date, t.id), reverse=True):
+            text = (t.description or "").strip()
+            if not text or t.transfer_id or t.category in NON_BUDGET_CATEGORIES or text.casefold() in keys:
+                continue
+            keys.add(text.casefold())
+            seen[text] = t
+            if len(seen) >= limit:
+                break
+        for sub in sorted(self.subscriptions.values(), key=lambda s: s.name.casefold()):
+            if sub.name.casefold() not in keys:
+                keys.add(sub.name.casefold())
+                seen[sub.name] = None
+        return seen
+
+    def use_recent(self, text: str) -> None:
+        """Fill the form from an earlier booking text (description, category, type, account)."""
+        recent = self.recent_descriptions()
+        if text not in recent:
+            return
+        self.draft["description"] = text
+        tx = recent[text]
+        sub = next((s for s in self.subscriptions.values() if s.name == text), None)
+        if tx is not None:
+            self.draft.update(category=tx.category, entry_type=tx.entry_type, source=tx.card_id or tx.account_id)
+        elif sub is not None:
+            self.draft.update(category=sub.category, entry_type=sub.entry_type)
+            if sub.payment_source:
+                self.draft["source"] = sub.payment_source
+        self.signal()
+
     def set_draft(self, key: str, value: Any) -> None:
         if key == "mode" and value != self.draft.get("mode"):
             # Reminder lead time falls back to the new mode's default (auto: none).

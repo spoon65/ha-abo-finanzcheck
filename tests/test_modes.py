@@ -225,3 +225,30 @@ async def test_manual_and_dashboard_form(hass: HomeAssistant, aioclient_mock: Ai
     await call("button", "press", {"entity_id": "button.subbudget_save_change"})
     spotify = entry.runtime_data.subscriptions["sub_spotify"]
     assert spotify.mode == "manual" and spotify.reminders and spotify.abo
+
+
+async def test_recent_descriptions(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    """Earlier booking texts can be picked again, so the same payee keeps the same text."""
+    entry = await _setup(hass, aioclient_mock, freezer)
+    m = entry.runtime_data
+
+    async def call(domain, service, data, **kw):
+        await hass.services.async_call(domain, service, data, blocking=True, **kw)
+        await hass.async_block_till_done()
+
+    await call(DOMAIN, "add_transaction", {"source": "card_visa", "amount": 33.0, "category": "utilities",
+                                           "description": "Wasser PWA"}, return_response=True)
+    sel = "select.subbudget_recent_descriptions"
+    opts = hass.states.get(sel).attributes["options"]
+    assert opts[0] == "– Vorlage wählen –" and opts[1] == "Wasser PWA"
+    assert "Strom" in opts  # names of the fixed costs are offered too
+
+    await call("select", "select_option", {"entity_id": sel, "option": "Wasser PWA"})
+    assert hass.states.get("text.subbudget_booking_description_name").state == "Wasser PWA"
+    assert hass.states.get("select.subbudget_booking_category").state == "Strom, Wasser & Energie"
+    assert hass.states.get("select.subbudget_booking_account_card").state == "💳 Visa"
+    assert hass.states.get(sel).state == "Wasser PWA"
+    await call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 35})
+    await call("button", "press", {"entity_id": "button.subbudget_save_booking"})
+    assert [t.description for t in m.transactions] == ["Wasser PWA", "Wasser PWA"]
+    assert hass.states.get(sel).state == "– Vorlage wählen –"  # form cleared

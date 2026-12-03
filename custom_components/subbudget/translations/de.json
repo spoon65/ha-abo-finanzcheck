@@ -531,6 +531,9 @@
           "yes": "Ja, ist ein Abo",
           "no": "Nein, Fixkosten"
         }
+      },
+      "form_recent": {
+        "name": "Letzte Beschreibungen"
       }
     },
     "text": {

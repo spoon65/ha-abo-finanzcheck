@@ -65,6 +65,7 @@ async def async_setup_entry(
             ),
             MonthSelect(m),
             ListSourceSelect(m),
+            RecentSelect(m),
             EditSelect(m, "edit_target", "sub"),
             EditSelect(m, "edit_booking", "tx"),
         ]
@@ -209,3 +210,24 @@ class EditSelect(SubBudgetEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         self.manager.select_edit(option, self._kind)
+
+
+class RecentSelect(SubBudgetEntity, SelectEntity):
+    """Earlier booking texts: pick one to reuse the exact same description."""
+
+    _attr_icon = "mdi:history"
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "form_recent")
+
+    @property
+    def options(self) -> list[str]:
+        return [self.manager.RECENT_NONE, *self.manager.recent_descriptions()]
+
+    @property
+    def current_option(self) -> str:
+        text = self.manager.draft.get("description")
+        return text if text in self.manager.recent_descriptions() else self.manager.RECENT_NONE
+
+    async def async_select_option(self, option: str) -> None:
+        self.manager.use_recent(option)

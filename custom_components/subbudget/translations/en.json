@@ -531,6 +531,9 @@
           "yes": "Yes, subscription",
           "no": "No, fixed cost"
         }
+      },
+      "form_recent": {
+        "name": "Recent descriptions"
       }
     },
     "text": {

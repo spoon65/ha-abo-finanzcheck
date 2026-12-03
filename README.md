@@ -153,6 +153,7 @@ Jeder wiederkehrende Posten hat eine **Ausführung**:
 - **Nächste Zahlungen** zeigt zu jedem Posten ein Badge, z. B. `🔄 Auto-Abbuchung · 💳 Visa`, `✋ Manuell · Privatkonto` oder `🧾 Betrag offen (Ø)`.
 - **Bestehende Posten** werden automatisch übernommen: „Automatisch abgebucht“ an → Automatisch, aus → Manuell. Eine bisher gespeicherte Erinnerungs-Einstellung bleibt erhalten. Wer die Abo-Hinweise loswerden will, setzt im Tab Fixkosten unter Bearbeiten „Erinnerung“ auf 0.
 - Automatische Posten werden jetzt **am Fälligkeitstag selbst** verbucht (bisher am Tag danach).
+- **Letzte Beschreibungen** (ab v2.12.1): Im Formular „Neu erfassen“ eine frühere Beschreibung wählen. Text, Kategorie, Art und Konto werden übernommen, damit dieselbe Firma immer gleich heißt (nicht einmal „Wasser“ und dann „Wasser PWA“).
 
 ## ✏️ Bearbeiten und Löschen im Dashboard (ab v2.9)
 
