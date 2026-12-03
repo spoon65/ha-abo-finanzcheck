@@ -244,18 +244,8 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
                 summary.append(
                     {"entity": ids.get("sensor", card.id, "card_spent_this_month"), "name": f"💳 {card.name}, Monat", "icon": "mdi:credit-card"}
                 )
-        # Layout: bookings left and wide (2 columns), totals right.
-        month_select = ids.hub("select", "booking_month")
+        # Layout: bookings left and wide (2 columns), totals + month right.
         bookings: list[Any] = []
-        if month_select:
-            bookings.append(
-                {
-                    "type": "entities",
-                    "entities": [
-                        _row(month_select, "Monat (gilt für alle Buchungslisten)")
-                    ],
-                }
-            )
         for a in accounts:
             if eid := acc_balance(a.id):
                 bookings.append(
@@ -266,6 +256,12 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
                     }
                 )
         if c := _entities(f"🏦 {bank.name}", summary):
+            cards.append(c)
+        # Month picker sits under the totals so the left column holds only bookings.
+        if c := _entities(
+            "📅 Monat",
+            [_row(ids.hub("select", "booking_month"), "Buchungen anzeigen für")],
+        ):
             cards.append(c)
         sections = []
         if bookings:
