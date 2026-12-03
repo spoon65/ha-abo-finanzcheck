@@ -332,7 +332,8 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     assert '"attribute": "total_thb"' in text and '"type": "conditional"' in text
     # Budget view: sections, booking table is a plain card (no stack)
     budget = dash["views"][1]
-    assert budget["type"] == "sections" and budget["sections"][-1]["column_span"] == 3
+    assert budget["type"] == "sections" and budget["sections"][-2]["column_span"] == 2
+    assert "edit_booking" in json.dumps(budget["sections"][-1]) and "edit_entry" not in json.dumps(budget["sections"][0])
     # new subscriptions appear in the next payments and in the per-subscription list
     from homeassistant.helpers.template import Template
     nxt = next(c for c in dash["views"][0]["cards"] if c.get("title") == "📅 Nächste Zahlungen")
@@ -563,17 +564,21 @@ async def test_dashboard_edit(hass: HomeAssistant, aioclient_mock: AiohttpClient
         await hass.async_block_till_done()
 
     # nothing chosen -> clear error
-    with pytest.raises(ServiceValidationError, match="Bearbeiten"):
+    with pytest.raises(ServiceValidationError, match="auswählen"):
         await call("button", "press", {"entity_id": save})
 
     await call(DOMAIN, "add_transaction", {"source": "acc_ubs", "amount": 20, "description": "Coop", "category": "food"})
+    bsel = "select.subbudget_edit_booking"
     opts = hass.states.get(sel).attributes["options"]
-    tx_opt = next(o for o in opts if "Coop" in o)
+    bopts = hass.states.get(bsel).attributes["options"]
+    tx_opt = next(o for o in bopts if "Coop" in o)
     abo_opt = next(o for o in opts if "Netflix" in o)
-    assert opts[0] == "– neu erfassen –" and tx_opt.startswith("📒 03.12. Coop") and abo_opt.startswith("🔁 Netflix")
+    assert opts[0] == bopts[0] == "– nichts gewählt –" and tx_opt.startswith("📒 03.12. Coop") and abo_opt.startswith("🔁 Netflix")
+    assert not any("Coop" in o for o in opts) and not any("Netflix" in o for o in bopts)
 
     # change a booking: amount and description are prefilled, then edited
-    await call("select", "select_option", {"entity_id": sel, "option": tx_opt})
+    await call("select", "select_option", {"entity_id": bsel, "option": tx_opt})
+    assert hass.states.get(bsel).state == tx_opt and hass.states.get(sel).state == "– nichts gewählt –"
     assert val(hass, "number.subbudget_booking_amount") == 20
     assert hass.states.get("text.subbudget_booking_description_name").state == "Coop"
     await call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 25})
@@ -581,7 +586,7 @@ async def test_dashboard_edit(hass: HomeAssistant, aioclient_mock: AiohttpClient
     m = entry.runtime_data
     coop = [t for t in m.transactions if t.description == "Coop"]
     assert len(coop) == 1 and coop[0].amount == 25 and coop[0].category == "food"
-    assert hass.states.get(sel).state == "– neu erfassen –"
+    assert hass.states.get(bsel).state == "– nichts gewählt –"
     assert hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]["text"].startswith("Buchung geändert: Coop, 25.00 CHF")
 
     # change a subscription (amount; same date keeps the schedule)
@@ -597,8 +602,8 @@ async def test_dashboard_edit(hass: HomeAssistant, aioclient_mock: AiohttpClient
     assert "Abo geändert: Netflix Premium, 22.90" in hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]["text"]
 
     # delete the booking and the subscription
-    opts = hass.states.get(sel).attributes["options"]
-    await call("select", "select_option", {"entity_id": sel, "option": next(o for o in opts if "Coop" in o)})
+    opts = hass.states.get(bsel).attributes["options"]
+    await call("select", "select_option", {"entity_id": bsel, "option": next(o for o in opts if "Coop" in o)})
     await call("button", "press", {"entity_id": delete})
     m = entry.runtime_data
     assert not [t for t in m.transactions if t.description == "Coop"]

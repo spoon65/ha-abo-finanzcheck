@@ -43,7 +43,8 @@ async def async_setup_entry(
                 lambda: EXPENSE_CATEGORIES, EXPENSE_CATEGORIES[0], "mdi:shape-outline",
             ),
             MonthSelect(m),
-            EditSelect(m),
+            EditSelect(m, "edit_target", "sub"),
+            EditSelect(m, "edit_booking", "tx"),
         ]
     )
 
@@ -134,20 +135,21 @@ class MonthSelect(SubBudgetEntity, SelectEntity):
 
 
 class EditSelect(SubBudgetEntity, SelectEntity):
-    """Pick a subscription or booking to change or delete in the form."""
+    """Pick a subscription (Fixkosten tab) or a booking (booking list) to change or delete."""
 
     _attr_icon = "mdi:pencil"
 
-    def __init__(self, manager: SubBudgetManager) -> None:
-        super().__init__(manager, "edit_target")
+    def __init__(self, manager: SubBudgetManager, key: str, kind: str) -> None:
+        super().__init__(manager, key)
+        self._kind = kind
 
     @property
     def options(self) -> list[str]:
-        return list(self.manager.edit_choices())
+        return list(self.manager.edit_choices(self._kind))
 
     @property
     def current_option(self) -> str:
-        return self.manager.edit_label
+        return self.manager.edit_label(self._kind)
 
     async def async_select_option(self, option: str) -> None:
-        self.manager.select_edit(option)
+        self.manager.select_edit(option, self._kind)

@@ -140,11 +140,12 @@ Die Zahlen stehen als Attribut `month_overview` am Sensor „Budget genutzt“ d
 
 ## ✏️ Bearbeiten und Löschen im Dashboard (ab v2.9)
 
-Im Tab **Budget & Erfassung** steht oben im Formular **Bearbeiten**. Dort wählst du ein Abo (🔁) oder eine Buchung (📒) aus dem angezeigten Monat. Die Felder füllen sich mit den gespeicherten Werten. Ändern, dann **Änderung speichern**, oder **Löschen** (mit Rückfrage).
+Jeder Tab hat eine Aufgabe:
 
-- Abo: Name, Betrag, Konto/Karte, Kategorie und Intervall. Das Datum ist die nächste Fälligkeit; ein anderes Datum startet den Zahlungsplan ab dort neu.
-- Buchung: alle Felder. Überweisungen lassen sich nur löschen (beide Teile) und neu erfassen.
-- „– neu erfassen –“ leert die Auswahl, dann gelten wieder die normalen Speichern-Knöpfe.
+- **Budget & Erfassung:** oben nur Neues erfassen (Buchung oder Abo). Buchungen ändern oder löschen: Karte **Buchung ändern / löschen** neben der Buchungsliste (zeigt die Buchungen des gewählten Monats).
+- **Fixkosten:** Karte **Posten bearbeiten**. Abo oder Fixkosten-Posten wählen, Felder ändern, **Änderung speichern** oder **Löschen** (mit Rückfrage). Das Datum ist die nächste Fälligkeit; ein anderes Datum startet den Zahlungsplan ab dort neu.
+
+Überweisungen lassen sich nur löschen (beide Teile) und neu erfassen.
 
 ## 💾 Sichern und Exportieren (ab v2.6)
 

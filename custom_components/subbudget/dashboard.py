@@ -62,16 +62,30 @@ def _press(
     return {"type": "button", "name": name, "icon": icon, "action_name": label, "tap_action": action}
 
 
-def _edit_card(ids: Any, title: str) -> dict[str, Any] | None:
-    """Pick a subscription/booking, change the fields, save or delete."""
+def _edit_card(ids: Any, title: str, booking: bool = False) -> dict[str, Any] | None:
+    """Pick a fixed cost (or a booking), change the fields, save or delete."""
+    rows = (
+        [
+            _row(ids.hub("select", "edit_booking"), "Buchung auswählen"),
+            _row(ids.hub("select", "form_entry_type"), "Art (Ausgabe / Einnahme)"),
+            _row(ids.hub("number", "form_amount"), "Betrag"),
+            _row(ids.hub("select", "form_currency"), "Währung"),
+            _row(ids.hub("text", "form_description"), "Beschreibung"),
+            _row(ids.hub("date", "form_date"), "Datum"),
+        ]
+        if booking
+        else [
+            _row(ids.hub("select", "edit_target"), "Posten auswählen"),
+            _row(ids.hub("number", "form_amount"), "Betrag"),
+            _row(ids.hub("text", "form_description"), "Name"),
+            _row(ids.hub("date", "form_date"), "Nächste Fälligkeit"),
+            _row(ids.hub("select", "form_interval"), "Intervall"),
+        ]
+    )
     return _entities(
         title,
         [
-            _row(ids.hub("select", "edit_target"), "Auswählen"),
-            _row(ids.hub("number", "form_amount"), "Betrag"),
-            _row(ids.hub("text", "form_description"), "Name / Beschreibung"),
-            _row(ids.hub("date", "form_date"), "Nächste Fälligkeit / Datum"),
-            _row(ids.hub("select", "form_interval"), "Intervall"),
+            *rows,
             _row(ids.hub("select", "form_source"), "Konto / Karte"),
             _row(ids.hub("select", "form_category"), "Kategorie"),
             _press(ids.hub("button", "save_edit"), "Änderung speichern", "Speichern", "mdi:content-save-edit"),
@@ -239,17 +253,22 @@ def _month_heading(entity_id: str) -> str:
 
 
 def _tx_table(entity_id: str, empty: str = "Keine Buchungen.") -> str:
-    """Markdown table of the ``transactions`` attribute of a sensor."""
+    """Full-width HTML table of the ``transactions`` attribute of a sensor, with totals per currency."""
+    num = "{{ '{:,.2f}'.format(@X) | replace(',', \"'\") }}"
     return (
-        f"{{% set txs = state_attr('{entity_id}', 'transactions') or [] %}}\n"
-        f"{{% if txs %}}| Datum | Text | Konto / Karte | Betrag | |\n|:--|:--|:--|--:|:--|\n"
-        "{% for t in txs | sort(attribute='date', reverse=true) %}| {{ t.date[8:10] }}.{{ t.date[5:7] }}.{{ t.date[:4] }} | "
-        "{{ t.get('text') or t.get('description') or t.category }} | {{ t.get('via') or t.get('card') or t.get('account') or '–' }} | "
-        "{{ '{:,.2f}'.format(t.signed_amount) | replace(',', \"'\") }} | {{ t.currency }} |\n{% endfor %}"
-        "| **Total** | | | | |\n"
+        f"{{% set txs = state_attr('{entity_id}', 'transactions') or [] %}}"
+        '{% if txs %}<table width="100%"><tr><th align="left">Datum</th><th align="left">Text</th>'
+        '<th align="left">Konto / Karte</th><th align="right">Betrag</th><th align="left"></th></tr>'
+        "{% for t in txs | sort(attribute='date', reverse=true) %}"
+        "<tr><td>{{ t.date[8:10] }}.{{ t.date[5:7] }}.{{ t.date[:4] }}</td>"
+        "<td>{{ t.get('text') or t.get('description') or t.category }}</td>"
+        "<td>{{ t.get('via') or t.get('card') or t.get('account') or '–' }}</td>"
+        '<td align="right">' + num.replace("@X", "t.signed_amount") + "</td><td>{{ t.currency }}</td></tr>{% endfor %}"
         "{% for cur in txs | map(attribute='currency') | unique | sort %}"
-        "| | | | **{{ '{:,.2f}'.format(txs | selectattr('currency', 'eq', cur) | sum(attribute='signed_amount')) | replace(',', \"'\") }}** | **{{ cur }}** |\n"
-        "{% endfor %}"
+        "<tr><td><b>{{ 'Total' if loop.first }}</b></td><td></td><td></td>"
+        '<td align="right"><b>'
+        + num.replace("@X", "txs | selectattr('currency', 'eq', cur) | sum(attribute='signed_amount')")
+        + "</b></td><td><b>{{ cur }}</b></td></tr>{% endfor %}</table>"
         f"{{% else %}}{empty}{{% endif %}}"
     )
 
@@ -353,9 +372,8 @@ def build_dashboard(
 
     # -------------------------------------------------- budget & input
     form = _entities(
-        "✍️ Erfassen & Bearbeiten",
+        "✍️ Neu erfassen",
         [
-            _row(ids.hub("select", "edit_target"), "Bearbeiten (– neu erfassen – = neuer Eintrag)"),
             _row(ids.hub("select", "form_source"), "Konto / Karte"),
             _row(ids.hub("select", "form_entry_type"), "Art (Ausgabe / Einnahme)"),
             _row(ids.hub("number", "form_amount"), "Betrag"),
@@ -367,12 +385,6 @@ def build_dashboard(
             {"type": "section", "label": "Als Abo (Beschreibung = Name, Datum = erste Fälligkeit)"},
             _row(ids.hub("select", "form_interval"), "Intervall"),
             _press(ids.hub("button", "save_subscription"), "Als Abo speichern", "Speichern"),
-            {"type": "section", "label": "Gewähltes Abo / gewählte Buchung (oben bei „Bearbeiten“)"},
-            _press(ids.hub("button", "save_edit"), "Änderung speichern", "Speichern", "mdi:content-save-edit"),
-            _press(
-                ids.hub("button", "delete_edit"), "Löschen", "Löschen", "mdi:delete",
-                "Den gewählten Eintrag wirklich löschen?",
-            ),
         ],
     )
     budgets = _entities(
@@ -391,7 +403,7 @@ def build_dashboard(
         f"{{% set ls = state_attr('{tx_sensor}', 'last_saved') %}}"
         "{% if ls %}✅ **Gespeichert** ({{ ls.time }}): {{ ls.text }}"
         "{% else %}Nach dem Speichern steht hier, was gespeichert wurde. Das Formular leert sich danach.{% endif %}"
-        "\n\nÄndern oder löschen: oben bei **Bearbeiten** ein Abo (🔁) oder eine Buchung (📒) wählen, Felder anpassen, dann **Änderung speichern** oder **Löschen**."
+        "\n\nÄndern oder löschen: Abos und Fixkosten im Tab **Fixkosten**, Buchungen unten neben der Buchungsliste."
         if tx_sensor else None
     )
     export_card = _entities(
@@ -426,10 +438,11 @@ def build_dashboard(
                         # Plain markdown here: flex-table-card showed "Configuration error" in this tab.
                         {"type": "markdown", "content": _tx_table(tx_sensor)},
                     ],
-                    column_span=3,
+                    column_span=2,
                 )
                 if tx_sensor
                 else None,
+                _section([_edit_card(ids, "✏️ Buchung ändern / löschen", booking=True)]),
             ]
             if sec
         ],

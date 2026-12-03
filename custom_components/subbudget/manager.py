@@ -1260,17 +1260,25 @@ class SubBudgetManager:
         return sorted(months, reverse=True)[:24]
 
     # ------------------------------------------------- edit from the dashboard
-    EDIT_NEW = "– neu erfassen –"
+    EDIT_NEW = "– nichts gewählt –"
     _FORM_KEYS = ("description", "amount", "date", "entry_type", "category", "interval", "currency", "source")
 
-    def edit_choices(self) -> dict[str, str]:
-        """Label -> target ("sub:<id>" / "tx:<id>") for the edit select."""
+    def edit_choices(self, kind: str | None = None) -> dict[str, str]:
+        """Label -> target ("sub:<id>" / "tx:<id>") for the edit selects (kind "sub", "tx" or both)."""
         choices: dict[str, str] = {self.EDIT_NEW: ""}
+        if kind == "tx":
+            return {**choices, **self._tx_choices()}
         for sub in sorted(self.subscriptions.values(), key=lambda s: s.name.casefold()):
             label = f"🔁 {sub.name} · {fmt_money(sub.amount)} {sub.currency}"
             while label in choices:
                 label += " "
             choices[label] = f"sub:{sub.subentry_id}"
+        if kind == "sub":
+            return choices
+        return {**choices, **self._tx_choices()}
+
+    def _tx_choices(self) -> dict[str, str]:
+        choices: dict[str, str] = {}
         start, end = self.view_bounds()
         txs = [t for t in self.transactions if start <= t.date <= end and t.category != "adjustment"]
         for t in sorted(txs, key=lambda t: (t.date, t.id), reverse=True)[:60]:
@@ -1281,11 +1289,10 @@ class SubBudgetManager:
             choices[label] = f"tx:{t.id}"
         return choices
 
-    @property
-    def edit_label(self) -> str:
-        target = self.draft.get("edit")
-        for label, value in self.edit_choices().items():
-            if value == (target or ""):
+    def edit_label(self, kind: str | None = None) -> str:
+        target = self.draft.get("edit") or ""
+        for label, value in self.edit_choices(kind).items():
+            if value and value == target:
                 return label
         return self.EDIT_NEW
 
@@ -1298,11 +1305,11 @@ class SubBudgetManager:
             tx = next((t for t in self.transactions if t.id == ident), None)
             if tx is not None:
                 return kind, tx
-        raise ServiceValidationError("Bitte zuerst oben bei „Bearbeiten“ ein Abo oder eine Buchung wählen.")
+        raise ServiceValidationError("Bitte zuerst einen Posten (Tab Fixkosten) oder eine Buchung (unter der Buchungsliste) auswählen.")
 
-    def select_edit(self, label: str) -> None:
+    def select_edit(self, label: str, kind: str | None = None) -> None:
         """Load the chosen subscription/booking into the form fields."""
-        target = self.edit_choices().get(label, "")
+        target = self.edit_choices(kind).get(label, "")
         for key in self._FORM_KEYS:
             self.draft.pop(key, None)
         self.draft["edit"] = target or None

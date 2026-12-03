@@ -482,7 +482,10 @@
         }
       },
       "edit_target": {
-        "name": "Bearbeiten"
+        "name": "Fixkosten bearbeiten"
+      },
+      "edit_booking": {
+        "name": "Buchung bearbeiten"
       }
     },
     "text": {

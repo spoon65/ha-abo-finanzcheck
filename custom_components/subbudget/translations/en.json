@@ -483,6 +483,9 @@
       },
       "edit_target": {
         "name": "Edit entry"
+      },
+      "edit_booking": {
+        "name": "Edit booking"
       }
     },
     "text": {
