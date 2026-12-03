@@ -33,6 +33,8 @@ async def _setup(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freez
             _sub("auto", "Auto", amount=300.0, start_date="2026-12-15", category="mobility"),
             _sub("autovers", "Auto Versicherung", amount=900.0, start_date="2027-03-01", category="insurance",
                  interval="yearly"),
+            _sub("autoleasing", "Auto Leasing", amount=400.0, start_date="2027-01-20", category="mobility",
+                 mode="auto"),
         ],
     )
     entry.add_to_hass(hass)
@@ -57,8 +59,12 @@ async def test_envelope_and_best_match(hass: HomeAssistant, aioclient_mock: Aioh
     await _book(hass, 900.0, "Auto Versicherung", "insurance")
     await _book(hass, 60.0, "Auto", "mobility")
     linked = {t.description: t.subscription_id for t in m.transactions}
+    linked.pop("Auto Leasing Gebühr", None)
     assert linked == {"Food": "food", "Auto Versicherung": "autovers", "Auto": "auto"}
     assert [t.subscription_id for t in m.transactions].count("food") == 2
+    # a fee for an automatic entry is not pulled into the estimated "Auto"
+    await _book(hass, 25.0, "Auto Leasing Gebühr", "mobility")
+    assert m.transactions[-1].subscription_id is None
 
     # running month, not ticked off: still the estimate, and the overview does not count twice
     assert m.subscriptions["food"].amount == 1000.0
@@ -86,7 +92,7 @@ async def test_envelope_ticked_early(hass: HomeAssistant, aioclient_mock: Aiohtt
     await hass.async_block_till_done()
     await _book(hass, 150.0, "Food", "food")
     assert m.subscriptions["food"].amount == 1000.0
-    assert m.budget("CHF") == round(1000 + 300 + 900 / 12)
+    assert m.budget("CHF") == round(1000 + 300 + 400 + 900 / 12)
     ov = m.month_overview("CHF")
     # food max(150, 1000) + auto max(0, 300): the ticked envelope still plans the estimate
     assert ov["fixed_planned"] == 1300.0 and ov["fixed_paid"] == 150.0

@@ -246,17 +246,22 @@ class SubBudgetManager:
         return cls._match_score(sub, text) > 0
 
     def _best_entry(self, tx: Transaction) -> Subscription | None:
-        """The estimated entry a manual booking pays, if any (best match wins)."""
+        """The estimated entry a manual booking pays, if any (best match wins).
+
+        All entries compete, so "Auto Versicherung 1 Gebühr" goes to the
+        automatic "Auto Versicherung 1" (and is therefore not linked) instead
+        of the estimated "Auto".
+        """
         if tx.subscription_id or tx.transfer_id or tx.category in NON_BUDGET_CATEGORIES:
             return None
         best, best_score = None, 0.0
         for sub in self.subscriptions.values():
-            if not sub.is_variable or sub.entry_type != tx.entry_type or sub.currency != tx.currency:
+            if sub.entry_type != tx.entry_type or sub.currency != tx.currency:
                 continue
             score = self._match_score(sub, tx.description)
             if score > best_score:
                 best, best_score = sub, score
-        return best
+        return best if best and best.is_variable else None
 
     def _link_booking(self, tx: Transaction) -> Subscription | None:
         """Assign a manual booking to the estimated entry it pays (e.g. "Strom November")."""
