@@ -215,3 +215,9 @@ set_budget:
           translation_key: category
           options: [housing, utilities, telecom, insurance, mobility, health, food, streaming, software, loans, taxes, education, savings, other]
 get_dashboard:
+  fields:
+    style:
+      default: basic
+      selector:
+        select:
+          options: [basic, enhanced]

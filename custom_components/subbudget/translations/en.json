@@ -692,7 +692,13 @@
     },
     "get_dashboard": {
       "name": "Get dashboard",
-      "description": "Returns a Lovelace dashboard (overview, budget & input, one view per bank) for the current banks and accounts."
+      "description": "Returns a Lovelace dashboard (overview, budget & input, one view per bank) for the current banks and accounts.",
+      "fields": {
+        "style": {
+          "name": "Style",
+          "description": "basic = core cards only; enhanced = flex-table-card and Mushroom (install both via HACS first)."
+        }
+      }
     }
   }
 }

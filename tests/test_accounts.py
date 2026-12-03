@@ -8,6 +8,8 @@ from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
+import json
+
 import pytest
 
 from custom_components.subbudget.const import DOMAIN, RATE_API_URL
@@ -400,3 +402,18 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     assert "Netflix" not in chf_month and "Abos (1, Ø pro Monat) | 20.00" in chf_month, chf_month
     assert "70'000.00" in out[("🌍 Gesamt", "Umgerechnet")]
     assert st.attributes["abos"] == {"CHF": {"count": 1, "per_month": 20.0, "planned_month": 20.0, "status": "open"}}
+    # rows for table cards; subscriptions folded into one "Abos" line
+    assert [r["name"] for r in st.attributes["chf_monthly"]] == ["Abos (1, Ø pro Monat)"]
+    assert st.attributes["thb_monthly"][0]["to"] == "Fern"
+    assert [r["month"] for r in st.attributes["thb_yearly"]] == ["Okt", "Dez"]
+    # enhanced dashboard: flex-table + Mushroom, templates render
+    dash = await hass.services.async_call(
+        DOMAIN, "get_dashboard", {"style": "enhanced"}, blocking=True, return_response=True
+    )
+    text = json.dumps(dash)
+    assert "custom:flex-table-card" in text and "custom:mushroom-template-card" in text
+    assert '"data": "thb_yearly.name"' in text and '"data": "transactions.text"' in text
+    overview = dash["views"][0]["cards"][0]
+    tpl = overview["cards"][1]["cards"][1]
+    out = Template(tpl["primary"], hass).async_render({"entity": tpl["entity"]}, strict=True)
+    assert out.endswith(" THB") and "'" in out, out

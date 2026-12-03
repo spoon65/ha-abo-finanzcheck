@@ -6,6 +6,7 @@ so the result fits whatever ids Home Assistant generated (language, renames).
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -61,6 +62,119 @@ def _press(entity_id: str | None, name: str, label: str) -> dict[str, Any] | Non
     }
 
 
+_NUM_JS = "Number(x).toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2})"
+
+
+def _only(entity_id: str) -> dict[str, str]:
+    return {"include": f"^{re.escape(entity_id)}$"}
+
+
+def _flex_tx(entity_id: str, title: str | None = None) -> dict[str, Any]:
+    """flex-table-card listing the ``transactions`` attribute of a sensor."""
+    card: dict[str, Any] = {
+        "type": "custom:flex-table-card",
+        "entities": _only(entity_id),
+        "sort_by": "date-",
+        "display_footer": True,
+        "columns": [
+            {"name": "Datum", "id": "date", "data": "transactions.date", "sort_unmodified": True,
+             "modify": "x.substr(8,2) + '.' + x.substr(5,2) + '.'", "footer_type": "text", "footer_text": "Total"},
+            {"name": "Text", "data": "transactions.text"},
+            {"name": "Konto / Karte", "data": "transactions.via"},
+            {"name": "Betrag", "data": "transactions.signed_amount", "align": "right", "sort_unmodified": True,
+             "modify": _NUM_JS, "footer_type": "sum", "footer_modify": _NUM_JS},
+            {"name": "", "data": "transactions.currency"},
+        ],
+    }
+    if title:
+        card["title"] = title
+    return card
+
+
+def _flex_fixed(entity_id: str, currency: str, group: str, title: str) -> dict[str, Any]:
+    """flex-table-card for one currency's yearly or monthly fixed costs."""
+    key = f"{currency.lower()}_{group}"
+    columns: list[dict[str, Any]] = []
+    if group == "yearly":
+        columns += [
+            {"id": "sort", "data": f"{key}.sort", "hidden": True},
+            {"name": "Monat", "data": f"{key}.month", "footer_type": "text", "footer_text": "Total pro Jahr"},
+        ]
+    columns += [
+        {"name": "Posten", "data": f"{key}.name",
+         **({} if group == "yearly" else {"footer_type": "text", "footer_text": "Total pro Monat"})},
+        {"name": f"Betrag {currency}", "data": f"{key}.amount", "align": "right", "sort_unmodified": True,
+         "modify": _NUM_JS, "footer_type": "sum", "footer_modify": _NUM_JS},
+        {"name": "An / von", "data": f"{key}.to"},
+        {"name": "", "data": f"{key}.status", "align": "center"},
+    ]
+    return {
+        "type": "custom:flex-table-card",
+        "title": title,
+        "entities": _only(entity_id),
+        "display_footer": True,
+        **({"sort_by": "sort+"} if group == "yearly" else {}),
+        "columns": columns,
+    }
+
+
+def _mushroom_balances(m: SubBudgetManager, ids: Any, net_worth: str | None, acc_balance: Any) -> dict[str, Any]:
+    """Balances as Mushroom cards: totals on top, then one grid per bank."""
+    fmt = "{{ '{:,.2f}'.format(state_attr(entity, '%s') or 0) | replace(',', \"'\") }} %s"
+    cards: list[Any] = [{"type": "heading", "heading": "💰 Kontostände"}]
+    if net_worth:
+        cards.append(
+            {
+                "type": "grid",
+                "columns": 2,
+                "square": False,
+                "cards": [
+                    {
+                        "type": "custom:mushroom-template-card",
+                        "entity": net_worth,
+                        "primary": fmt % (f"total_{cur.lower()}", cur),
+                        "secondary": "Gesamt (umgerechnet)",
+                        "icon": "mdi:cash-multiple",
+                        "color": "green" if cur == "CHF" else "teal",
+                        "tap_action": {"action": "more-info"},
+                    }
+                    for cur in CURRENCIES
+                ],
+            }
+        )
+    for bank in m.banks.values():
+        accounts = [
+            eid for a in m.accounts.values() if a.bank_id == bank.id and (eid := acc_balance(a.id))
+        ]
+        if not accounts:
+            continue
+        cards.append({"type": "heading", "heading": bank.name, "heading_style": "subtitle"})
+        cards.append(
+            {
+                "type": "grid",
+                "columns": 2,
+                "square": False,
+                "cards": [
+                    {
+                        "type": "custom:mushroom-entity-card",
+                        "entity": eid,
+                        "name": m.accounts[aid].name + f" ({m.accounts[aid].currency})",
+                        "icon": "mdi:bank",
+                        "icon_color": "blue" if m.accounts[aid].currency == "CHF" else "amber",
+                    }
+                    for aid in (a.id for a in m.accounts.values() if a.bank_id == bank.id)
+                    if (eid := acc_balance(aid))
+                ],
+            }
+        )
+    if rate := ids.hub("sensor", "exchange_rate"):
+        cards.append(
+            {"type": "custom:mushroom-entity-card", "entity": rate, "name": "Kurs CHF → THB",
+             "icon": "mdi:swap-horizontal", "icon_color": "grey"}
+        )
+    return {"type": "vertical-stack", "cards": cards}
+
+
 def _month_heading(entity_id: str) -> str:
     """Bold "Monat MM.YYYY" line from the sensor's ``month`` attribute."""
     return (
@@ -81,8 +195,15 @@ def _tx_table(entity_id: str, empty: str = "Keine Buchungen.") -> str:
     )
 
 
-def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str, Any]:
-    """Return a Lovelace config ``{"title", "views"}`` for the current setup."""
+def build_dashboard(
+    hass: HomeAssistant, manager: SubBudgetManager, style: str = "basic"
+) -> dict[str, Any]:
+    """Return a Lovelace config ``{"title", "views"}`` for the current setup.
+
+    ``style="enhanced"`` uses the HACS cards flex-table-card (tables) and
+    Mushroom (balances); ``basic`` sticks to core cards.
+    """
+    enhanced = style == "enhanced"
     ids = _Ids(hass, manager)
     m = manager
 
@@ -161,7 +282,9 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
         "cards": [
             c
             for c in [
-                _entities("💰 Kontostände", balances, state_color=False),
+                _mushroom_balances(m, ids, net_worth, acc_balance)
+                if enhanced
+                else _entities("💰 Kontostände", balances, state_color=False),
                 {"type": "markdown", "title": "📅 Nächste Zahlungen", "content": upcoming_md},
                 {"type": "todo-list", "entity": ids.hub("todo", "open_payments"), "title": "✅ Offen (abhaken = bezahlt)"}
                 if ids.hub("todo", "open_payments") else None,
@@ -206,7 +329,7 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
             "type": "vertical-stack",
             "cards": [
                 _entities("📒 Buchungen", [_row(ids.hub("select", "booking_month"), "Monat")]),
-                {"type": "markdown", "content": _tx_table(tx_sensor)},
+                _flex_tx(tx_sensor) if enhanced else {"type": "markdown", "content": _tx_table(tx_sensor)},
             ],
         }
         if tx_sensor
@@ -234,8 +357,14 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
                         "type": "grid",
                         "cards": [
                             {"type": "heading", "heading": f"{flag} {cur}"},
-                            {"type": "markdown", "title": "📆 Jährlich", "content": _fixed_table(fixed, "yearly", cur)},
-                            {"type": "markdown", "title": "🔁 Monatlich", "content": _fixed_table(fixed, "monthly", cur)},
+                            *(
+                                (_flex_fixed(fixed, cur, "yearly", "📆 Jährlich"), _flex_fixed(fixed, cur, "monthly", "🔁 Monatlich"))
+                                if enhanced
+                                else (
+                                    {"type": "markdown", "title": "📆 Jährlich", "content": _fixed_table(fixed, "yearly", cur)},
+                                    {"type": "markdown", "title": "🔁 Monatlich", "content": _fixed_table(fixed, "monthly", cur)},
+                                )
+                            ),
                             {"type": "markdown", "title": f"Σ {cur}", "content": _fixed_summary(fixed, cur)},
                         ],
                     }
@@ -284,7 +413,9 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
         for a in accounts:
             if eid := acc_balance(a.id):
                 bookings.append(
-                    {
+                    _flex_tx(eid, f"{a.name}: Buchungen")
+                    if enhanced
+                    else {
                         "type": "markdown",
                         "title": f"{a.name}: Buchungen",
                         "content": _month_heading(eid) + _tx_table(eid),

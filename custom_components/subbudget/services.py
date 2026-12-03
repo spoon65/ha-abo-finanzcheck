@@ -212,7 +212,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def get_dashboard(call: ServiceCall) -> ServiceResponse:
         from .dashboard import build_dashboard  # noqa: PLC0415
 
-        return build_dashboard(hass, _manager(hass))
+        return build_dashboard(hass, _manager(hass), call.data.get("style", "basic"))
 
     async def get_transactions(call: ServiceCall) -> ServiceResponse:
         m = _manager(hass)
@@ -263,7 +263,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_SET_BUDGET, set_budget, SET_BUDGET_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_MARK_PAID, mark_paid, MARK_PAID_SCHEMA)
     hass.services.async_register(
-        DOMAIN, SERVICE_GET_DASHBOARD, get_dashboard, vol.Schema({}),
+        DOMAIN, SERVICE_GET_DASHBOARD, get_dashboard,
+        vol.Schema({vol.Optional("style", default="basic"): vol.In(["basic", "enhanced"])}),
         supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(

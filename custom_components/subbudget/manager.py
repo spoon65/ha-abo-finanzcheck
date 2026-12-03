@@ -381,6 +381,10 @@ class SubBudgetManager:
         }
         if t.original_currency:
             info["original"] = f"{t.original_amount:,.2f} {t.original_currency}"
+        # Ready-to-show columns for table cards.
+        text = t.description or t.category
+        info["text"] = f"{text} ({info['original']})" if "original" in info else text
+        info["via"] = info["card"] or info["account"] or "–"
         if t.subscription_id:
             info["subscription_id"] = t.subscription_id
         if t.transfer_id:
@@ -841,9 +845,34 @@ class SubBudgetManager:
                 "planned_month": round(grp["planned_month"], 2),
                 "status": next((s for s in ("overdue", "open", "paid") if s in sts), "none"),
             }
+        month_names = ["", "Jan", "Feb", "März", "April", "Mai", "Juni", "Juli", "Aug", "Sept", "Okt", "Nov", "Dez"]
+        icons = {"paid": "✅", "open": "⏳", "overdue": "⚠️", "none": "–"}
+        rows: dict[str, list[dict[str, Any]]] = {}
+        for cur in CURRENCIES:
+            for grp in ("yearly", "monthly"):
+                rows[f"{cur.lower()}_{grp}"] = [
+                    {
+                        "month": ", ".join(month_names[mo] for mo in i["months"]),
+                        "sort": (i["months"] or [13])[0],
+                        "name": i["name"],
+                        "amount": i["amount"],
+                        "to": i["payee"] or i["paid_from"] or "–",
+                        "status": icons[i["status"]],
+                    }
+                    for i in items
+                    if i["currency"] == cur and i["group"] == grp and not i["abo"]
+                ]
+            if (ab := abo_groups.get(cur)) is not None:
+                rows[f"{cur.lower()}_monthly"].append(
+                    {
+                        "month": "", "sort": 0, "name": f"Abos ({ab['count']}, Ø pro Monat)",
+                        "amount": ab["per_month"], "to": "–", "status": icons[ab["status"]],
+                    }
+                )
         return {
             "month": today.strftime("%Y-%m"),
             "abos": abo_groups,
+            **rows,
             "year": today.year,
             "items": items,
             "payees": payees,

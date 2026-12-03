@@ -128,6 +128,16 @@ SubBudget bringt Formular-Entitäten mit, damit du im Dashboard erfassen kannst,
 
 Das passende Dashboard erzeugst du mit der Aktion **`subbudget.get_dashboard`** (Entwicklerwerkzeuge → Aktionen → „Antwort anzeigen“). Die Antwort ist die komplette Lovelace-Konfiguration mit den Tabs **Übersicht**, **Budget & Erfassung** und **einem Tab pro Bank**. Neues Dashboard anlegen → ⋮ → **Rohkonfigurations-Editor** → Antwort einfügen. Nach neuen Banken oder Konten einfach erneut erzeugen. Es werden nur eingebaute Karten verwendet.
 
+### ✨ Schönere Darstellung (optional, ab v2.5)
+
+`subbudget.get_dashboard` mit `style: enhanced` erzeugt Tabellen mit **flex-table-card** (sortierbar, Summenzeile) und Kontostände mit **Mushroom**-Karten. Beide vorher per HACS installieren. Ohne `style` (oder `basic`) kommen nur Standard-Karten zum Einsatz.
+
+```yaml
+action: subbudget.get_dashboard
+data:
+  style: enhanced
+```
+
 ## Installation
 
 1. Ordner `custom_components/subbudget` nach `/config/custom_components/` kopieren (oder dieses Repo in HACS als Custom Repository hinzufügen).

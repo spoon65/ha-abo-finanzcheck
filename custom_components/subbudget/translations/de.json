@@ -692,7 +692,13 @@
     },
     "get_dashboard": {
       "name": "Dashboard erzeugen",
-      "description": "Liefert ein Lovelace-Dashboard (Übersicht, Budget & Erfassung, ein Tab pro Bank) passend zu den aktuellen Banken und Konten."
+      "description": "Liefert ein Lovelace-Dashboard (Übersicht, Budget & Erfassung, ein Tab pro Bank) passend zu den aktuellen Banken und Konten.",
+      "fields": {
+        "style": {
+          "name": "Stil",
+          "description": "basic = nur Standard-Karten; enhanced = flex-table-card und Mushroom (vorher per HACS installieren)."
+        }
+      }
     }
   }
 }
