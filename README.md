@@ -154,6 +154,7 @@ Jeder wiederkehrende Posten hat eine **Ausführung**:
 - **Bestehende Posten** werden automatisch übernommen: „Automatisch abgebucht“ an → Automatisch, aus → Manuell. Eine bisher gespeicherte Erinnerungs-Einstellung bleibt erhalten. Wer die Abo-Hinweise loswerden will, setzt im Tab Fixkosten unter Bearbeiten „Erinnerung“ auf 0.
 - Automatische Posten werden jetzt **am Fälligkeitstag selbst** verbucht (bisher am Tag danach).
 - **Erinnerung** (ab v2.12.3): Auswahl *Aus / Am Fälligkeitstag / 1–14 Tage vorher*. Standard: manuell und variabel am Fälligkeitstag, automatisch aus. Automatisch mit „Am Fälligkeitstag“ meldet einmal „heute abgebucht“.
+- **Hilfetexte eingeklappt** (ab v2.14.1): Erklärungen im Dashboard stehen als einzeilige „ℹ️ …“-Zeile da und klappen erst beim Antippen auf.
 - **Monatsbudget automatisch** (ab v2.14): Ohne eingetippten Wert ist das Gesamtbudget pro Währung die Summe aller Fixkosten pro Monat (jährliche Posten durch 12). Ein eingetippter Wert gilt fest, 0 schaltet zurück auf automatisch. Attribut `automatic` am Budget-Feld zeigt den Modus.
 - **Schätzungen** (ab v2.13): Variable Posten rechnen pro Periode (Summe aller Buchungen) statt pro Einzelzahlung, und die Monatsübersicht zählt nichts doppelt: geplant ist der höhere Wert aus Schätzung und bisher Bezahltem.
 - **Letzte Beschreibungen** (ab v2.12.1): Im Formular „Neu erfassen“ eine frühere Beschreibung wählen. Text, Kategorie, Art und Konto werden übernommen, damit dieselbe Firma immer gleich heißt (nicht einmal „Wasser“ und dann „Wasser PWA“).

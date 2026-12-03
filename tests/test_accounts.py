@@ -512,6 +512,13 @@ async def test_month_overview_and_export(
     assert "Lebensmittel & Haushalt" in out and "▓▓▓▓▓▓░░░░ 60%" in out
     assert "kein Monatsbudget gesetzt" not in out  # CHF follows the plan
     assert "Budget verplant (Ø Fixkosten)" in out
+    # help texts are collapsed (one line) instead of taking dashboard space
+    dumped = json.dumps(dash, ensure_ascii=False)
+    assert dumped.count("<details><summary>ℹ️") >= 3
+    assert "Links kommen als Benachrichtigung" not in json.dumps(
+        [r for v in dash["views"] for sec in v.get("sections", []) for c in sec["cards"] if c["type"] == "entities" for r in c["entities"]],
+        ensure_ascii=False,
+    )
 
     # an export left in the public www folder by v2.6.0 is cleaned up
     legacy = tmp_path / "www" / "subbudget"

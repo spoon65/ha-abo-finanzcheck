@@ -34,6 +34,12 @@ class _Ids:
         return self.get(platform, f"account_{currency.lower()}", key)
 
 
+def _help(summary: str, lines: list[str]) -> str:
+    """Collapsed help: one line on the dashboard, details on tap."""
+    body = "\n".join(f"- {line}" for line in lines)
+    return f"<details><summary>ℹ️ {summary}</summary>\n\n{body}\n\n</details>"
+
+
 def _entities(title: str | None, rows: list[Any], **extra: Any) -> dict[str, Any] | None:
     rows = [r for r in rows if r]
     if not rows:
@@ -357,7 +363,10 @@ def build_dashboard(
         "{{ a.name }}{{ ' 📺' if a.get('abo') }} | {{ '≈ ' if a.get('mode') == 'variable' }}"
         + _SWISS % "a.amount" + " {{ a.currency }} | "
         "{{ a.get('badge') or a.get('paid_from') or '–' }} |\n{% endfor %}"
-        "\n\n🔄 läuft automatisch · ✋ selbst zahlen · 🧾 Schätzung (Betrag variabel) · 📺 Abo · ⏰ bald fällig · ⚠️ überfällig"
+        "\n\n" + _help("Symbole", [
+            "🔄 wird automatisch abgebucht · ✋ selbst zahlen · 🧾 Schätzung (Betrag variabel)",
+            "📺 Abo · ≈ geschätzter Betrag · ⏰ bald fällig · ⚠️ überfällig",
+        ]) + 
         "{% else %}Keine anstehenden Zahlungen.{% endif %}"
     )
 
@@ -396,7 +405,7 @@ def build_dashboard(
                 if enhanced
                 else _entities("💰 Kontostände", balances, state_color=False),
                 {"type": "markdown", "title": "📅 Nächste Zahlungen", "content": upcoming_md},
-                {"type": "todo-list", "entity": ids.hub("todo", "open_payments"), "title": "✅ Zu erledigen (abhaken = erledigt)"}
+                {"type": "todo-list", "entity": ids.hub("todo", "open_payments"), "title": "✅ Zu erledigen"}
                 if ids.hub("todo", "open_payments") else None,
                 {"type": "horizontal-stack", "cards": gauges} if gauges else None,
                 {"type": "markdown", "title": "📊 Monat im Griff", "content": budget_md},
@@ -413,12 +422,12 @@ def build_dashboard(
             _row(ids.hub("select", "form_entry_type"), "Art (Ausgabe / Einnahme)"),
             _row(ids.hub("number", "form_amount"), "Betrag"),
             _row(ids.hub("select", "form_currency"), "Währung"),
-            _row(ids.hub("select", "form_recent"), "Letzte Beschreibungen (übernimmt Text, Kategorie, Konto)"),
+            _row(ids.hub("select", "form_recent"), "Letzte Beschreibungen"),
             _row(ids.hub("select", "form_category"), "Kategorie"),
             _row(ids.hub("text", "form_description"), "Beschreibung"),
             _row(ids.hub("date", "form_date"), "Datum"),
             _press(ids.hub("button", "save_booking"), "Buchung speichern", "Speichern"),
-            {"type": "section", "label": "Als Abo / Fixkosten (Beschreibung = Name, Datum = erste Fälligkeit)"},
+            {"type": "section", "label": "Als Fixkosten-Posten"},
             _row(ids.hub("select", "form_interval"), "Intervall"),
             _row(ids.hub("select", "form_mode"), "Ausführung"),
             _row(ids.hub("select", "form_abo"), "Abo?"),
@@ -429,9 +438,8 @@ def build_dashboard(
     budgets = _entities(
         "🎯 Monatsbudgets",
         [
-            {"type": "section", "label": "Gesamtbudget: automatisch aus den Fixkosten (0 = wieder automatisch)"},
             *(_row(ids.cur("number", c, "monthly_budget"), f"Gesamtbudget {c} pro Monat") for c in CURRENCIES),
-            {"type": "section", "label": "Budget pro Kategorie (Betrag 0 = entfernen)"},
+            {"type": "section", "label": "Pro Kategorie"},
             _row(ids.hub("select", "budget_currency"), "Währung"),
             _row(ids.hub("select", "budget_category"), "Kategorie"),
             _row(ids.hub("number", "budget_amount"), "Betrag pro Monat"),
@@ -442,15 +450,22 @@ def build_dashboard(
     saved_md = (
         f"{{% set ls = state_attr('{tx_sensor}', 'last_saved') %}}"
         "{% if ls %}✅ **Gespeichert** ({{ ls.time }}): {{ ls.text }}"
-        "{% else %}Nach dem Speichern steht hier, was gespeichert wurde. Das Formular leert sich danach.{% endif %}"
-        "\n\nÄndern oder löschen: Abos und Fixkosten im Tab **Fixkosten**, Buchungen unten neben der Buchungsliste."
+        "{% endif %}\n\n"
+        + _help("Hilfe zum Erfassen", [
+            "**Buchung:** Konto, Betrag, Beschreibung, Datum → *Buchung speichern*. Danach steht oben, was gespeichert wurde, und das Formular leert sich.",
+            "**Letzte Beschreibungen:** übernimmt Text, Kategorie, Art und Konto, damit dieselbe Firma immer gleich heißt.",
+            "**Fixkosten-Posten:** Beschreibung = Name, Datum = erste Fälligkeit, dazu Intervall, Ausführung und Erinnerung → *Als Abo / Fixkosten speichern*.",
+            "**Gesamtbudget:** rechnet sich aus den Fixkosten (jährliche durch 12). Eigene Zahl eintippen = fest, 0 = wieder automatisch.",
+            "**Kategorie-Budget:** Betrag 0 entfernt es.",
+            "**Export:** Links kommen als Benachrichtigung (1 Stunde gültig). Gesichert ist alles auch im HA-Backup.",
+            "**Ändern oder löschen:** Fixkosten im Tab *Fixkosten*, Buchungen neben der Buchungsliste.",
+        ])
         if tx_sensor else None
     )
     export_card = _entities(
         "💾 Sichern & Exportieren",
         [
             _press(ids.hub("button", "export"), "Export erstellen (CSV/JSON)", "Exportieren"),
-            {"type": "section", "label": "Links kommen als Benachrichtigung (1 Stunde gültig). Gesichert ist alles auch im HA-Backup."},
         ]
         if ids.hub("button", "export") else [],
     )
@@ -512,15 +527,16 @@ def build_dashboard(
                         {"type": "markdown", "title": "📅 Als Nächstes fällig", "content": _fixed_next(fixed)},
                         _entities(
                             "🔔 Erinnerungen",
-                            [
-                                {"type": "section", "label": f"Push an: {notify_label}"},
-                                _press(ids.hub("button", "check_reminders"), "Fällige jetzt prüfen", "Prüfen", "mdi:bell-check"),
-                                {"type": "section", "label": "🔄 Automatisch: wird am Fälligkeitstag selbst verbucht, keine Erinnerung (außer eingeschaltet: dann ein einmaliger Hinweis)."},
-                                {"type": "section", "label": "✋ Manuell / 🧾 Variabel: Erinnerung am Fälligkeitstag (oder X Tage vorher) und täglich, bis abgehakt. Variabel: Betrag selbst als Buchung erfassen (Text = Name des Postens), dann abhaken."},
-                                {"type": "section", "label": "Erinnerung und Ausführung: pro Posten rechts unter Bearbeiten."},
-                            ]
+                            [_press(ids.hub("button", "check_reminders"), "Fällige jetzt prüfen", "Prüfen", "mdi:bell-check")]
                             if ids.hub("button", "check_reminders") else [],
                         ),
+                        {"type": "markdown", "content": _help("Wie Erinnerungen funktionieren", [
+                            f"Push an: {notify_label}",
+                            "🔄 **Automatisch:** wird am Fälligkeitstag selbst verbucht, ohne Meldung (einschaltbar: dann ein einmaliger Hinweis).",
+                            "✋ **Manuell** / 🧾 **Schätzung:** Erinnerung am Fälligkeitstag (oder X Tage vorher) und täglich, bis abgehakt.",
+                            "🧾 **Schätzung:** echten Betrag als Buchung erfassen (Text = Name des Postens), dann abhaken.",
+                            "Erinnerung und Ausführung stellst du pro Posten unter *Posten bearbeiten* ein.",
+                        ])},
                     ] if c],
                 },
                 _section([
