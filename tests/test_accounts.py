@@ -308,6 +308,7 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     text = json.dumps(dash)
     assert "None" not in text and "null" not in text, text
     assert "sensor.ubs_privatkonto_balance" in text and "button.subbudget_save_booking" in text
+    assert '"attribute": "total_thb"' in text and '"type": "conditional"' in text
     # templates render
     from homeassistant.helpers.template import Template
     for view in dash["views"]:

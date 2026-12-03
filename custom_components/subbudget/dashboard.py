@@ -60,7 +60,17 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
         return ids.get("sensor", acc_id, "balance")
 
     # ------------------------------------------------------------ overview
-    balances: list[Any] = [{"entity": ids.hub("sensor", "net_worth"), "name": "Gesamt (umgerechnet)"}]
+    net_worth = ids.hub("sensor", "net_worth")
+    balances: list[Any] = [
+        {
+            "type": "attribute",
+            "entity": net_worth,
+            "attribute": f"total_{cur.lower()}",
+            "name": f"Gesamt (umgerechnet, {cur})",
+            "suffix": cur,
+        }
+        for cur in CURRENCIES
+    ]
     for bank in m.banks.values():
         balances.append({"type": "section", "label": bank.name})
         balances += [
@@ -93,14 +103,22 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
     for key, name in [*((c, c) for c in CURRENCIES), (ACCOUNT_TOTAL, "Gesamt")]:
         eid = ids.cur("sensor", key, "budget_used")
         if eid:
+            # Hidden while no budget is set (state unknown) instead of an error.
             gauges.append(
                 {
-                    "type": "gauge",
-                    "entity": eid,
-                    "name": f"Budget {name}",
-                    "min": 0,
-                    "max": 120,
-                    "severity": {"green": 0, "yellow": 80, "red": 100},
+                    "type": "conditional",
+                    "conditions": [
+                        {"condition": "state", "entity": eid, "state_not": "unknown"},
+                        {"condition": "state", "entity": eid, "state_not": "unavailable"},
+                    ],
+                    "card": {
+                        "type": "gauge",
+                        "entity": eid,
+                        "name": f"Budget {name}",
+                        "min": 0,
+                        "max": 120,
+                        "severity": {"green": 0, "yellow": 80, "red": 100},
+                    },
                 }
             )
 
