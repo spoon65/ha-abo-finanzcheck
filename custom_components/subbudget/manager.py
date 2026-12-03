@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from difflib import SequenceMatcher
+import csv
+import io
+import json
 import logging
 from typing import Any
 
@@ -11,6 +15,7 @@ import aiohttp
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
@@ -20,6 +25,12 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from .const import (
+    ABO_CATEGORIES,
+    CATEGORY_LABELS_DE,
+    INTERVAL_LABELS_DE,
+    CURRENCIES,
+    MONTHLY_FACTOR,
+    EXPENSE_CATEGORIES,
     CONF_BASE_CURRENCY,
     CONF_MANUAL_RATE,
     CONF_NOTIFY_ACTION,
@@ -38,10 +49,17 @@ from .const import (
     SUBENTRY_TYPE,
     TYPE_EXPENSE,
     TYPE_INCOME,
+    BUDGET_TOTAL,
+    NON_BUDGET_CATEGORIES,
 )
 from .models import Account, Bank, Card, Subscription, Transaction
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def fmt_money(value: float, digits: int = 2) -> str:
+    """1234.5 -> 1'234.50 (Swiss style)."""
+    return f"{value:,.{digits}f}".replace(",", "'")
 
 
 class RateCoordinator(DataUpdateCoordinator[float]):
@@ -93,18 +111,25 @@ class SubBudgetManager:
         self._store = store
         self._state: dict[str, dict[str, Any]] = {}
         self.last_rate: float | None = None
-        self.budgets: dict[str, float] = {}
+        # {"CHF": {"_total": 3000, "food": 600}, "THB": {...}}
+        self.budgets: dict[str, dict[str, float]] = {}
         self.subscriptions: dict[str, Subscription] = {}
         self.banks: dict[str, Bank] = {}
         self.accounts: dict[str, Account] = {}
         self.cards: dict[str, Card] = {}
         self.transactions: list[Transaction] = []
+        # Dashboard input form (not persisted) and the month shown in the booking list
+        self.draft: dict[str, Any] = {}
+        self.view_month: str | None = None  # "YYYY-MM", None = current month
 
     # ---------------------------------------------------------------- storage
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.last_rate = data.get("last_rate")
-        self.budgets = data.get("budgets", {})
+        self.budgets = {
+            cur: (value if isinstance(value, dict) else {BUDGET_TOTAL: value})
+            for cur, value in data.get("budgets", {}).items()
+        }
         stored: dict[str, dict[str, Any]] = data.get("subscriptions", {})
 
         self.transactions = [Transaction.from_dict(t) for t in data.get("transactions", [])]
@@ -195,11 +220,13 @@ class SubBudgetManager:
             self._state[sid]["next_due"] = due.isoformat()
         return changed
 
-    async def async_mark_paid(self, sid: str) -> None:
+    async def async_mark_paid(self, sid: str, book: bool = True) -> None:
+        """Settle the current due date; ``book=False`` only advances (already in the balance)."""
         sub = self.subscriptions[sid]
         self._state[sid]["last_paid"] = self.today().isoformat()
         self._state[sid]["next_due"] = sub.next_after(self.next_due(sid)).isoformat()
-        self._book_subscription(sub, self.today())
+        if book:
+            self._book_subscription(sub, self.today())
         await self._async_save()
         self.signal()
 
@@ -251,6 +278,14 @@ class SubBudgetManager:
         pool: dict[str, Account | Card] = {**self.accounts, **(self.cards if cards else {})}
         if value in pool:
             return value
+        if value.startswith("sensor.") and (
+            reg_entry := er.async_get(self.hass).async_get(value)
+        ):
+            # Balance sensor of an account or spending sensor of a card
+            prefix = f"{self.entry.entry_id}_"
+            for sid in pool:
+                if reg_entry.unique_id.startswith(f"{prefix}{sid}_"):
+                    return sid
         key = value.strip().casefold()
         for sid, obj in pool.items():
             names = {obj.name.casefold()}
@@ -359,6 +394,10 @@ class SubBudgetManager:
         }
         if t.original_currency:
             info["original"] = f"{t.original_amount:,.2f} {t.original_currency}"
+        # Ready-to-show columns for table cards.
+        text = t.description or CATEGORY_LABELS_DE.get(t.category, t.category)
+        info["text"] = f"{text} ({info['original']})" if "original" in info else text
+        info["via"] = info["card"] or info["account"] or "–"
         if t.subscription_id:
             info["subscription_id"] = t.subscription_id
         if t.transfer_id:
@@ -538,14 +577,101 @@ class SubBudgetManager:
     def base_currency(self) -> str:
         return self.entry.options.get(CONF_BASE_CURRENCY, CURRENCY_CHF)
 
-    def budget(self, account: str) -> float | None:
-        value = self.budgets.get(account)
+    def budget(self, currency: str, category: str = BUDGET_TOTAL) -> float | None:
+        value = self.budgets.get(currency, {}).get(category)
         return float(value) if value else None
 
-    async def async_set_budget(self, account: str, value: float) -> None:
-        self.budgets[account] = value
+    def category_budgets(self, currency: str) -> dict[str, float]:
+        return {
+            cat: float(v) for cat, v in self.budgets.get(currency, {}).items()
+            if cat != BUDGET_TOTAL and v
+        }
+
+    async def async_set_budget(
+        self, currency: str, value: float, category: str = BUDGET_TOTAL
+    ) -> None:
+        """Set a monthly budget (0 removes it)."""
+        cur = self.budgets.setdefault(currency, {})
+        if value:
+            cur[category] = round(float(value), 2)
+        else:
+            cur.pop(category, None)
         await self._async_save()
         self.signal()
+
+    def spent(
+        self, currency: str, start: date, end: date, category: str | None = None
+    ) -> float:
+        """Booked expenses in one currency (transfers and corrections excluded)."""
+        return round(
+            sum(
+                t.amount
+                for t in self.transactions
+                if t.currency == currency
+                and t.entry_type == TYPE_EXPENSE
+                and start <= t.date <= end
+                and t.category not in NON_BUDGET_CATEGORIES
+                and (category is None or t.category == category)
+            ),
+            2,
+        )
+
+    def still_due(
+        self, currency: str, end: date, category: str | None = None
+    ) -> float:
+        """Subscription expenses still open until ``end`` (not yet booked)."""
+        return round(
+            sum(
+                s.amount
+                for s, _ in self.open_items(end, False, currency)
+                if category is None or s.category == category
+            ),
+            2,
+        )
+
+    def budget_status(self, currency: str, start: date, end: date) -> dict[str, Any]:
+        """Planned vs. actual for one currency, total and per category."""
+
+        def line(budget: float | None, category: str | None) -> dict[str, Any]:
+            spent = self.spent(currency, start, end, category)
+            forecast = round(spent + self.still_due(currency, end, category), 2)
+            return {
+                "budget": budget,
+                "spent": spent,
+                "forecast": forecast,
+                "remaining": round(budget - spent, 2) if budget else None,
+                "percent": round(spent / budget * 100, 1) if budget else None,
+            }
+
+        status = line(self.budget(currency), None)
+        status["categories"] = {
+            cat: line(value, cat) for cat, value in sorted(self.category_budgets(currency).items())
+        }
+        return status
+
+    def total_budget_status(self, currency: str, start: date, end: date) -> dict[str, Any] | None:
+        """Both currencies' overall budgets converted into ``currency``."""
+        budget = spent = forecast = 0.0
+        has_budget = False
+        for cur in (CURRENCY_CHF, CURRENCY_THB):
+            st = self.budget_status(cur, start, end)
+            values = [st["spent"], st["forecast"], st["budget"] or 0]
+            converted = [self.convert(v, cur, currency) for v in values]
+            if None in converted:
+                return None
+            spent += converted[0]
+            forecast += converted[1]
+            budget += converted[2]
+            has_budget = has_budget or bool(st["budget"])
+        if not has_budget:
+            return {"budget": None, "spent": round(spent, 2), "forecast": round(forecast, 2), "remaining": None, "percent": None}
+        return {
+            "budget": round(budget, 2),
+            "spent": round(spent, 2),
+            "forecast": round(forecast, 2),
+            "remaining": round(budget - spent, 2),
+            "percent": round(spent / budget * 100, 1),
+        }
 
     def _subs(self, income: bool, account: str | None) -> list[Subscription]:
         """Entries of one kind, optionally only those booked on one account (currency)."""
@@ -623,6 +749,339 @@ class SubBudgetManager:
             "payment_source": sub.payment_source,
         }
 
+    # ------------------------------------------------------------- fixed costs
+    def fixed_cost_plan(self) -> dict[str, Any]:
+        """Plan of all recurring expenses, like a household spreadsheet.
+
+        Items are split into ``monthly`` (monthly or more often) and
+        ``yearly`` (quarterly, semiannual, yearly; with their due months).
+        Totals per currency: fixed per month, per year, planned vs. paid in
+        the current month and year, plus everything converted.
+        """
+        today = self.today()
+        month_start = today.replace(day=1)
+        month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        year_start, year_end = date(today.year, 1, 1), date(today.year, 12, 31)
+        items: list[dict[str, Any]] = []
+        abos = {cur: {"count": 0, "per_month": 0.0, "planned_month": 0.0, "statuses": set()} for cur in CURRENCIES}
+        totals = {
+            cur: dict.fromkeys(
+                ("monthly", "yearly", "per_month", "per_year", "planned_month",
+                 "paid_month", "planned_year", "paid_year"),
+                0.0,
+            )
+            for cur in CURRENCIES
+        }
+        for sub in self.subscriptions.values():
+            if sub.is_income:
+                continue
+            sid = sub.subentry_id
+            next_due = self.next_due(sid)
+            year_dates = list(sub.occurrences(year_start, year_end))
+            month_dates = [d for d in year_dates if month_start <= d <= month_end]
+
+            def paid(day: date) -> bool:
+                # Every due date before next_due is settled (also when paid early).
+                return day < next_due  # noqa: B023
+
+            def status(dates: list[date]) -> str:
+                if not dates:
+                    return "none"
+                if all(paid(d) for d in dates):
+                    return "paid"
+                return "overdue" if any(d < today and not paid(d) for d in dates) else "open"
+
+            is_monthly = MONTHLY_FACTOR[sub.interval] >= 1
+            is_abo = sub.category in ABO_CATEGORIES
+            if is_abo:
+                grp = abos[sub.currency]
+                grp["count"] += 1
+                grp["per_month"] += sub.monthly_amount
+                grp["planned_month"] += sub.amount * len(month_dates)
+                grp["statuses"].add(status(month_dates))
+            t = totals[sub.currency]
+            t["monthly" if is_monthly else "yearly"] += sub.monthly_amount * (1 if is_monthly else 12)
+            t["per_month"] += sub.monthly_amount
+            t["per_year"] += sub.monthly_amount * 12
+            t["planned_month"] += sub.amount * len(month_dates)
+            t["paid_month"] += sub.amount * sum(paid(d) for d in month_dates)
+            t["planned_year"] += sub.amount * len(year_dates)
+            t["paid_year"] += sub.amount * sum(paid(d) for d in year_dates)
+            items.append(
+                {
+                    "subscription_id": sid,
+                    "name": sub.name,
+                    "group": "monthly" if is_monthly else "yearly",
+                    "interval": sub.interval,
+                    "amount": sub.amount,
+                    "currency": sub.currency,
+                    "per_month": round(sub.monthly_amount, 2),
+                    "months": sorted({
+                        d.month for d in sub.occurrences(
+                            self.next_due(sid), self.next_due(sid) + timedelta(days=364)
+                        )
+                    }),
+                    "next_due": self.next_due(sid).isoformat(),
+                    "payee": sub.payee or None,
+                    "paid_from": self.source_label(sub.payment_source),
+                    "category": sub.category,
+                    "status": status(month_dates if is_monthly else year_dates),
+                    "abo": is_abo,
+                }
+            )
+        items.sort(key=lambda i: (i["group"], i["months"][:1] or [13], i["name"].lower()))
+        for t in totals.values():
+            for key, value in t.items():
+                t[key] = round(value, 2)
+        converted = {
+            cur: {
+                key: self._sum([(totals[c][key], c) for c in CURRENCIES], cur)
+                for key in ("per_month", "per_year", "planned_month", "paid_month", "planned_year", "paid_year")
+            }
+            for cur in CURRENCIES
+        }
+        for conv in converted.values():
+            for key, value in conv.items():
+                conv[key] = round(value, 2) if value is not None else None
+        payees: dict[str, dict[str, float]] = {}
+        for item in items:
+            if item["payee"]:
+                per = payees.setdefault(item["payee"], dict.fromkeys(CURRENCIES, 0.0))
+                per[item["currency"]] = round(per[item["currency"]] + item["per_month"], 2)
+        abo_groups = {}
+        for cur, grp in abos.items():
+            if not grp["count"]:
+                continue
+            sts = grp["statuses"]
+            abo_groups[cur] = {
+                "count": grp["count"],
+                "per_month": round(grp["per_month"], 2),
+                "planned_month": round(grp["planned_month"], 2),
+                "status": next((s for s in ("overdue", "open", "paid") if s in sts), "none"),
+            }
+        month_names = ["", "Jan", "Feb", "März", "April", "Mai", "Juni", "Juli", "Aug", "Sept", "Okt", "Nov", "Dez"]
+        icons = {"paid": "✅", "open": "⏳", "overdue": "⚠️", "none": "–"}
+        rows: dict[str, list[dict[str, Any]]] = {}
+        for cur in CURRENCIES:
+            for grp in ("yearly", "monthly"):
+                rows[f"{cur.lower()}_{grp}"] = [
+                    {
+                        "month": ", ".join(month_names[mo] for mo in i["months"]),
+                        "sort": (i["months"] or [13])[0],
+                        "name": i["name"],
+                        "amount": i["amount"],
+                        "to": i["payee"] or i["paid_from"] or "–",
+                        "status": icons[i["status"]],
+                    }
+                    for i in items
+                    if i["currency"] == cur and i["group"] == grp and not i["abo"]
+                ]
+            if (ab := abo_groups.get(cur)) is not None:
+                rows[f"{cur.lower()}_monthly"].append(
+                    {
+                        "month": "", "sort": 0, "name": f"Abos ({ab['count']}, Ø pro Monat)",
+                        "amount": ab["per_month"], "to": "–", "status": icons[ab["status"]],
+                    }
+                )
+        for cur in CURRENCIES:
+            # every subscription on its own, next due first
+            rows[f"{cur.lower()}_abos"] = [
+                {
+                    "sort": i["next_due"],
+                    "next_due": f"{i['next_due'][8:10]}.{i['next_due'][5:7]}.{i['next_due'][:4]}",
+                    "name": i["name"],
+                    "interval": INTERVAL_LABELS_DE.get(i["interval"], i["interval"]),
+                    "amount": i["amount"],
+                    "per_month": i["per_month"],
+                    "to": i["paid_from"] or "–",
+                    "status": icons[i["status"]],
+                }
+                for i in sorted(items, key=lambda i: i["next_due"])
+                if i["currency"] == cur and i["abo"]
+            ]
+        return {
+            "month": today.strftime("%Y-%m"),
+            "abos": abo_groups,
+            **rows,
+            "year": today.year,
+            "items": items,
+            "payees": payees,
+            "totals": totals,
+            "converted": converted,
+        }
+
+    # ------------------------------------------------------------ feedback
+    @property
+    def last_saved(self) -> dict[str, str] | None:
+        """What the dashboard form saved last (survives the reload after a new subscription)."""
+        return self.hass.data.get(f"{DOMAIN}_last_saved")
+
+    def note_saved(self, text: str) -> None:
+        self.hass.data[f"{DOMAIN}_last_saved"] = {
+            "text": text, "time": dt_util.now().strftime("%d.%m.%Y %H:%M"),
+        }
+        self.signal()
+
+    # ------------------------------------------------------- month overview
+    def month_overview(self, currency: str) -> dict[str, Any]:
+        """This month in one currency: fixed costs, variable spending, what is left.
+
+        Fixed costs are all recurring expenses due this month (planned vs.
+        paid). Variable spending is every other booked expense (no transfers
+        or corrections). "free" is the monthly budget minus both.
+        """
+        today = self.today()
+        start = today.replace(day=1)
+        end = (start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        fixed_planned = fixed_paid = 0.0
+        for sub in self.subscriptions.values():
+            if sub.is_income or sub.currency != currency:
+                continue
+            next_due = self.next_due(sub.subentry_id)
+            for day in sub.occurrences(start, end):
+                fixed_planned += sub.amount
+                if day < next_due:
+                    fixed_paid += sub.amount
+        variable: dict[str, float] = {}
+        for t in self.transactions:
+            if (
+                t.currency == currency
+                and t.entry_type == TYPE_EXPENSE
+                and start <= t.date <= end
+                and t.subscription_id is None
+                and t.category not in NON_BUDGET_CATEGORIES
+            ):
+                variable[t.category] = variable.get(t.category, 0.0) + t.amount
+        variable_total = sum(variable.values())
+        budget = self.budget(currency)
+        days_left = (end - today).days + 1
+        free = round(budget - fixed_planned - variable_total, 2) if budget else None
+        cat_budgets = self.category_budgets(currency)
+        categories = []
+        for cat in sorted(set(variable) | set(cat_budgets), key=lambda c: -variable.get(c, 0.0)):
+            spent = round(variable.get(cat, 0.0), 2)
+            cbud = cat_budgets.get(cat)
+            categories.append(
+                {
+                    "category": cat,
+                    "label": CATEGORY_LABELS_DE.get(cat, cat),
+                    "spent": spent,
+                    "budget": cbud,
+                    "remaining": round(cbud - spent, 2) if cbud else None,
+                    "percent": round(spent / cbud * 100, 1) if cbud else None,
+                }
+            )
+        return {
+            "currency": currency,
+            "month": start.strftime("%Y-%m"),
+            "budget": budget,
+            "fixed_planned": round(fixed_planned, 2),
+            "fixed_paid": round(fixed_paid, 2),
+            "fixed_open": round(fixed_planned - fixed_paid, 2),
+            "fixed_percent": round(fixed_paid / fixed_planned * 100, 1) if fixed_planned else None,
+            "variable": round(variable_total, 2),
+            "used_percent": round((fixed_planned + variable_total) / budget * 100, 1) if budget else None,
+            "free": free,
+            "days_left": days_left,
+            "free_per_day": round(free / days_left, 2) if free is not None else None,
+            "categories": categories,
+        }
+
+    # ------------------------------------------------------------------ export
+    def export_data(self) -> dict[str, str]:
+        """All data as file name -> content (CSV for Excel with ';', plus JSON)."""
+
+        def table(header: list[str], rows: list[list[Any]]) -> str:
+            buf = io.StringIO()
+            writer = csv.writer(buf, delimiter=";", lineterminator="\r\n")
+            writer.writerow(header)
+            writer.writerows(rows)
+            # BOM so Excel opens umlauts correctly
+            return "\ufeff" + buf.getvalue()
+
+        def num(x: float | None) -> str:
+            return "" if x is None else f"{x:.2f}"
+
+        txs = sorted(self.transactions, key=lambda t: (t.date, t.id))
+        bookings = table(
+            ["Datum", "Text", "Kategorie", "Konto", "Karte", "Art", "Betrag", "Währung", "Original"],
+            [
+                [
+                    info["date"], info["text"], CATEGORY_LABELS_DE.get(t.category, t.category),
+                    info["account"] or "", info["card"] or "",
+                    "Einnahme" if t.entry_type == TYPE_INCOME else "Ausgabe",
+                    num(t.signed), t.currency, info.get("original", ""),
+                ]
+                for t in txs
+                for info in [self.transaction_info(t)]
+            ],
+        )
+        plan = self.fixed_cost_plan()
+        fixed = table(
+            ["Posten", "Gruppe", "Intervall", "Betrag", "Währung", "Pro Monat", "Monate",
+             "Nächste Fälligkeit", "An", "Von", "Kategorie", "Status"],
+            [
+                [
+                    i["name"], "monatlich" if i["group"] == "monthly" else "jährlich", i["interval"],
+                    num(i["amount"]), i["currency"], num(i["per_month"]),
+                    ",".join(str(mo) for mo in i["months"]), i["next_due"], i["payee"] or "",
+                    i["paid_from"] or "", CATEGORY_LABELS_DE.get(i["category"], i["category"]), i["status"],
+                ]
+                for i in plan["items"]
+            ],
+        )
+        accounts = table(
+            ["Bank", "Konto", "Währung", "Kontostand"],
+            [
+                [self.banks[a.bank_id].name if a.bank_id in self.banks else "", a.name, a.currency,
+                 num(self.balance(aid))]
+                for aid, a in self.accounts.items()
+            ],
+        )
+        raw = {
+            "exported": dt_util.now().isoformat(),
+            "budgets": self.budgets,
+            "accounts": [
+                {"id": aid, "bank": self.banks[a.bank_id].name if a.bank_id in self.banks else None,
+                 "name": a.name, "currency": a.currency, "balance": self.balance(aid)}
+                for aid, a in self.accounts.items()
+            ],
+            "cards": [{"id": cid, "name": c.name} for cid, c in self.cards.items()],
+            "subscriptions": plan["items"],
+            "schedule": self._state,
+            "transactions": [t.as_dict() for t in txs],
+        }
+        return {
+            "buchungen.csv": bookings,
+            "fixkosten.csv": fixed,
+            "konten.csv": accounts,
+            "daten.json": json.dumps(raw, ensure_ascii=False, indent=2, default=str),
+        }
+
+    async def async_export(self) -> dict[str, Any]:
+        """Write the export to /config/subbudget_exports and return download links.
+
+        The folder is not public; links are signed and valid for one hour.
+        """
+        from .export import LINK_VALID, export_folder, signed_link, write_files
+
+        files = self.export_data()
+        names = await self.hass.async_add_executor_job(
+            write_files, self.hass, files, self.today().isoformat()
+        )
+        links = {name.split("-", 4)[-1]: signed_link(self.hass, name) for name in names}
+        hours = int(LINK_VALID.total_seconds() // 3600)
+        persistent_notification.async_create(
+            self.hass,
+            "Export fertig. Zum Herunterladen anklicken:\n\n"
+            + "\n".join(f"- [{name}]({url})" for name, url in links.items())
+            + f"\n\nDie Links gelten {hours} Stunde. Danach einfach neu exportieren."
+            + "\nDie Dateien liegen in /config/subbudget_exports (nicht öffentlich).",
+            title="SubBudget Export",
+            notification_id=f"{DOMAIN}_export",
+        )
+        return {"folder": str(export_folder(self.hass)), "files": links}
+
     # -------------------------------------------------------------- scheduled
     async def async_midnight(self, now: datetime | None = None) -> None:
         if self._roll_forward():
@@ -677,11 +1136,319 @@ class SubBudgetManager:
                 notification_id=f"{DOMAIN}_{sub.subentry_id}",
             )
 
-        if action := self.entry.options.get(CONF_NOTIFY_ACTION):
-            domain, _, service = action.partition(".")
-            if self.hass.services.has_service(domain, service):
+        await self.async_notify(title, message)
+
+    async def async_notify(self, title: str, message: str) -> int:
+        """Send to every configured target; notify entities (e.g. ntfy) and legacy notify actions.
+
+        Returns the number of targets reached.
+        """
+        raw = self.entry.options.get(CONF_NOTIFY_ACTION) or ""
+        sent = 0
+        for target in (t.strip() for t in raw.split(",")):
+            if not target:
+                continue
+            domain, _, service = target.partition(".")
+            if self.hass.states.get(target) is not None:
+                # notify entity (ntfy, mobile app entities, ...): notify.send_message
+                await self.hass.services.async_call(
+                    "notify",
+                    "send_message",
+                    {"title": title, "message": message},
+                    target={"entity_id": target},
+                    blocking=False,
+                )
+            elif self.hass.services.has_service(domain, service):
                 await self.hass.services.async_call(
                     domain, service, {"title": title, "message": message}, blocking=False
                 )
             else:
-                _LOGGER.warning("Notify action %s not found", action)
+                _LOGGER.warning("Notify target %s not found", target)
+                continue
+            sent += 1
+        return sent
+
+    async def async_test_notify(self) -> None:
+        sent = await self.async_notify(
+            "🔔 SubBudget Test", "Testnachricht: So sehen die Zahlungserinnerungen aus."
+        )
+        self.note_saved(
+            f"Testnachricht an {sent} Ziel(e) gesendet."
+            if sent
+            else "Kein Benachrichtigungs-Ziel eingestellt (Integration → Konfigurieren)."
+        )
+
+
+    # ---------------------------------------------------------- dashboard form
+    def draft_source(self) -> str | None:
+        source = self.draft.get("source")
+        if source in self.accounts or source in self.cards:
+            return source
+        # default: first account
+        return next(iter(self.accounts), None)
+
+    def set_draft(self, key: str, value: Any) -> None:
+        self.draft[key] = value
+        self.signal()
+
+    def _require_draft(self, *keys: str) -> None:
+        missing = [k for k in keys if not self.draft.get(k)]
+        if missing:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="form_incomplete",
+                translation_placeholders={"fields": ", ".join(missing)},
+            )
+
+    async def async_submit_booking(self) -> Transaction:
+        """Book the dashboard form, then clear amount and description."""
+        source = self.draft_source()
+        self.draft["source"] = source
+        self._require_draft("source", "amount")
+        tx = await self.async_add_transaction(
+            source,
+            float(self.draft["amount"]),
+            entry_type=self.draft.get("entry_type", TYPE_EXPENSE),
+            day=self.draft.get("date"),
+            category=self.draft.get("category", "other"),
+            description=self.draft.get("description", ""),
+            currency=self.draft.get("currency"),
+        )
+        for key in ("amount", "description", "date", "edit"):
+            self.draft.pop(key, None)
+        info = self.transaction_info(tx)
+        self.note_saved(
+            f"Buchung: {info['text']}, {fmt_money(tx.amount)} {tx.currency}"
+            f" ({info['via']}, {tx.date.strftime('%d.%m.%Y')})"
+        )
+        return tx
+
+    def submit_subscription_data(self) -> tuple[str, dict[str, Any]]:
+        """Subentry title/data for a subscription from the dashboard form."""
+        source = self.draft_source()
+        self.draft["source"] = source
+        self._require_draft("description", "amount")
+        self._check_duplicate(self.draft["description"].strip(), float(self.draft["amount"]))
+        data: dict[str, Any] = {
+            "entry_type": self.draft.get("entry_type", TYPE_EXPENSE),
+            "amount": float(self.draft["amount"]),
+            "currency": self.source_currency(source) or CURRENCY_CHF,
+            "interval": self.draft.get("interval", "monthly"),
+            "start_date": (self.draft.get("date") or self.today()).isoformat(),
+            "category": self.draft.get("category", "other"),
+            "reminder_days": 3,
+            "reminders": True,
+            "auto_advance": True,
+        }
+        if source:
+            data["payment_source"] = source
+        return self.draft["description"].strip(), data
+
+    def _check_duplicate(self, name: str, amount: float, exclude: str | None = None) -> None:
+        """Refuse a subscription that already exists (same name, or nearly same name and amount)."""
+        key = name.casefold()
+        for sub in self.subscriptions.values():
+            if sub.subentry_id == exclude:
+                continue
+            other = sub.name.casefold()
+            similar = SequenceMatcher(None, key, other).ratio() >= 0.8 and abs(sub.amount - amount) < 0.005
+            if other == key or similar:
+                raise ServiceValidationError(
+                    f"Abo „{sub.name}“ gibt es schon ({fmt_money(sub.amount)} {sub.currency}, "
+                    f"nächste Fälligkeit {self.next_due(sub.subentry_id):%d.%m.%Y}). "
+                    "Nicht nochmal gespeichert."
+                )
+
+    async def async_submit_budget(self) -> None:
+        currency = self.draft.get("budget_currency", CURRENCY_CHF)
+        # The overall budget per currency has its own number entity; the form
+        # only sets category budgets (same fallback as the select entity).
+        category = self.draft.get("budget_category")
+        if category not in EXPENSE_CATEGORIES:
+            category = EXPENSE_CATEGORIES[0]
+        amount = float(self.draft.get("budget_amount") or 0)
+        await self.async_set_budget(currency, amount, category)
+        label = CATEGORY_LABELS_DE.get(category, category)
+        self.note_saved(
+            f"Budget {label}: {fmt_money(amount, 0)} {currency} pro Monat"
+            if amount else f"Budget {label} ({currency}) entfernt"
+        )
+
+    def view_bounds(self) -> tuple[date, date]:
+        """First and last day of the month shown in the booking list."""
+        today = self.today()
+        if self.view_month:
+            year, month = (int(p) for p in self.view_month.split("-"))
+            start = date(year, month, 1)
+        else:
+            start = today.replace(day=1)
+        nxt = (start + timedelta(days=32)).replace(day=1)
+        return start, nxt - timedelta(days=1)
+
+    def booking_months(self) -> list[str]:
+        """Months with bookings, newest first, excluding the current one."""
+        current = self.today().strftime("%Y-%m")
+        months = {t.date.strftime("%Y-%m") for t in self.transactions}
+        months.discard(current)
+        return sorted(months, reverse=True)[:24]
+
+    # ------------------------------------------------- edit from the dashboard
+    EDIT_NEW = "– nichts gewählt –"
+    _FORM_KEYS = (
+        "description", "amount", "date", "entry_type", "category", "interval", "currency", "source", "reminder_days",
+    )
+
+    def edit_choices(self, kind: str | None = None) -> dict[str, str]:
+        """Label -> target ("sub:<id>" / "tx:<id>") for the edit selects (kind "sub", "tx" or both)."""
+        choices: dict[str, str] = {self.EDIT_NEW: ""}
+        if kind == "tx":
+            return {**choices, **self._tx_choices()}
+        for sub in sorted(self.subscriptions.values(), key=lambda s: s.name.casefold()):
+            label = f"🔁 {sub.name} · {fmt_money(sub.amount)} {sub.currency}"
+            while label in choices:
+                label += " "
+            choices[label] = f"sub:{sub.subentry_id}"
+        if kind == "sub":
+            return choices
+        return {**choices, **self._tx_choices()}
+
+    def _tx_choices(self) -> dict[str, str]:
+        choices: dict[str, str] = {}
+        start, end = self.view_bounds()
+        txs = [t for t in self.transactions if start <= t.date <= end and t.category != "adjustment"]
+        for t in sorted(txs, key=lambda t: (t.date, t.id), reverse=True)[:60]:
+            text = t.description or CATEGORY_LABELS_DE.get(t.category, t.category)
+            label = f"📒 {t.date:%d.%m.} {text} · {fmt_money(t.amount)} {t.currency}"
+            while label in choices:
+                label += " "
+            choices[label] = f"tx:{t.id}"
+        return choices
+
+    def edit_label(self, kind: str | None = None) -> str:
+        target = self.draft.get("edit") or ""
+        for label, value in self.edit_choices(kind).items():
+            if value and value == target:
+                return label
+        return self.EDIT_NEW
+
+    def _edit_target(self) -> tuple[str, Any]:
+        target = self.draft.get("edit") or ""
+        kind, _, ident = target.partition(":")
+        if kind == "sub" and ident in self.subscriptions:
+            return kind, self.subscriptions[ident]
+        if kind == "tx":
+            tx = next((t for t in self.transactions if t.id == ident), None)
+            if tx is not None:
+                return kind, tx
+        raise ServiceValidationError("Bitte zuerst einen Posten (Tab Fixkosten) oder eine Buchung (unter der Buchungsliste) auswählen.")
+
+    def select_edit(self, label: str, kind: str | None = None) -> None:
+        """Load the chosen subscription/booking into the form fields."""
+        target = self.edit_choices(kind).get(label, "")
+        for key in self._FORM_KEYS:
+            self.draft.pop(key, None)
+        self.draft["edit"] = target or None
+        kind, _, ident = target.partition(":")
+        if kind == "sub":
+            sub = self.subscriptions[ident]
+            self.draft.update(
+                description=sub.name, amount=sub.amount, date=self.next_due(ident),
+                entry_type=sub.entry_type, category=sub.category, interval=sub.interval,
+                source=sub.payment_source,
+                reminder_days=sub.reminder_days if sub.reminders else 0,
+            )
+        elif kind == "tx":
+            tx = next(t for t in self.transactions if t.id == ident)
+            self.draft.update(
+                description=tx.description,
+                amount=tx.original_amount if tx.original_currency else tx.amount,
+                currency=tx.original_currency, date=tx.date, entry_type=tx.entry_type,
+                category=tx.category, source=tx.card_id or tx.account_id,
+            )
+        self.signal()
+
+    def _clear_edit(self) -> None:
+        for key in (*self._FORM_KEYS, "edit"):
+            self.draft.pop(key, None)
+
+    async def async_save_edit(self) -> None:
+        """Write the form back into the chosen subscription or booking."""
+        kind, item = self._edit_target()
+        self._require_draft("amount")
+        amount = float(self.draft["amount"])
+        if kind == "sub":
+            await self._async_save_sub(item, amount)
+            return
+        if item.transfer_id:
+            raise ServiceValidationError("Überweisungen kann man nur löschen und neu erfassen.")
+        source = self.draft_source() or item.card_id or item.account_id
+        account_id, card_id = self.resolve_source(source)
+        acc_cur = self.accounts[account_id].currency
+        currency = self.draft.get("currency")
+        original_amount = original_currency = None
+        if currency and currency != acc_cur:
+            converted = self.convert(amount, currency, acc_cur)
+            if converted is None:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_rate")
+            original_amount, original_currency, amount = amount, currency, converted
+        item.date = self.draft.get("date") or item.date
+        item.amount = round(amount, 2)
+        item.currency = acc_cur
+        item.entry_type = self.draft.get("entry_type", item.entry_type)
+        item.account_id, item.card_id = account_id, card_id
+        item.category = self.draft.get("category", item.category)
+        item.description = (self.draft.get("description") or "").strip()
+        item.original_amount, item.original_currency = original_amount, original_currency
+        self._clear_edit()
+        await self._async_save()
+        info = self.transaction_info(item)
+        self.note_saved(
+            f"Buchung geändert: {info['text']}, {fmt_money(item.amount)} {item.currency}"
+            f" ({info['via']}, {item.date:%d.%m.%Y})"
+        )
+
+    async def _async_save_sub(self, sub: Subscription, amount: float) -> None:
+        name = (self.draft.get("description") or "").strip() or sub.name
+        self._check_duplicate(name, amount, exclude=sub.subentry_id)
+        subentry = self.entry.subentries[sub.subentry_id]
+        data = dict(subentry.data)
+        source = self.draft.get("source")
+        if source in self.accounts or source in self.cards:
+            data["payment_source"] = source
+            data["currency"] = self.source_currency(source) or data["currency"]
+        data.update(
+            amount=amount,
+            entry_type=self.draft.get("entry_type", sub.entry_type),
+            category=self.draft.get("category", sub.category),
+            interval=self.draft.get("interval", sub.interval),
+        )
+        if (days := self.draft.get("reminder_days")) is not None:
+            # 0 = no reminders, otherwise "X days before" (+ on the due day and when overdue)
+            data["reminders"] = days > 0
+            if days > 0:
+                data["reminder_days"] = int(days)
+        due = self.draft.get("date")
+        current_due = self.next_due(sub.subentry_id)
+        # A new date means: the schedule starts again from there.
+        if due and due != current_due:
+            data["start_date"] = due.isoformat()
+        else:
+            due = current_due
+        self._clear_edit()
+        self.note_saved(
+            f"Abo geändert: {name}, {fmt_money(amount)} {data['currency']}"
+            f" {INTERVAL_LABELS_DE.get(data['interval'], data['interval'])}, nächste Fälligkeit {due:%d.%m.%Y}"
+        )
+        self.hass.config_entries.async_update_subentry(self.entry, subentry, data=data, title=name)
+
+    async def async_delete_edit(self) -> None:
+        """Delete the chosen subscription or booking."""
+        kind, item = self._edit_target()
+        self._clear_edit()
+        if kind == "sub":
+            self.note_saved(f"Abo gelöscht: {item.name}, {fmt_money(item.amount)} {item.currency}")
+            self.hass.config_entries.async_remove_subentry(self.entry, item.subentry_id)
+            return
+        text = item.description or CATEGORY_LABELS_DE.get(item.category, item.category)
+        await self.async_delete_transaction(item.id)
+        self.note_saved(f"Buchung gelöscht: {text}, {fmt_money(item.amount)} {item.currency} ({item.date:%d.%m.%Y})")

@@ -7,14 +7,14 @@
         "data": {
           "base_currency": "Hauptwährung",
           "reminder_time": "Uhrzeit für Erinnerungen",
-          "notify_action": "Benachrichtigungs-Aktion (optional)",
+          "notify_action": "Benachrichtigungs-Ziel(e) (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
           "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)",
           "rate_entity": "Wechselkurs-Sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
-          "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
+          "notify_action": "Notify-Entität oder -Aktion, mehrere mit Komma, z. B. notify.ntfy_finanzen oder notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
           "manual_rate": "Übersteuert den Sensor. Leer = Kurs-Sensor (Fallback: EZB-Kurs von frankfurter.dev).",
           "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet).",
@@ -37,14 +37,14 @@
         "data": {
           "base_currency": "Hauptwährung",
           "reminder_time": "Uhrzeit für Erinnerungen",
-          "notify_action": "Benachrichtigungs-Aktion (optional)",
+          "notify_action": "Benachrichtigungs-Ziel(e) (optional)",
           "persistent_notification": "Persistente Benachrichtigung in HA",
           "manual_rate": "Manueller Wechselkurs THB pro CHF (optional)",
           "rate_entity": "Wechselkurs-Sensor (Wise)"
         },
         "data_description": {
           "reminder_time": "Täglich zu dieser Zeit werden fällige Zahlungen geprüft.",
-          "notify_action": "z. B. notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
+          "notify_action": "Notify-Entität oder -Aktion, mehrere mit Komma, z. B. notify.ntfy_finanzen oder notify.mobile_app_dein_handy – leer lassen für keine Push-Nachricht.",
           "persistent_notification": "Zusätzlich eine Meldung in der HA-Seitenleiste anzeigen.",
           "manual_rate": "Übersteuert den Sensor. Leer = Kurs-Sensor (Fallback: EZB-Kurs von frankfurter.dev).",
           "base_currency": "Währung für die Gesamt-Übersicht (beide Konten umgerechnet).",
@@ -78,7 +78,8 @@
             "auto_advance": "Automatisch abgebucht",
             "notes": "Notizen",
             "reminders": "Erinnerungen senden",
-            "payment_source": "Bezahlt von (Konto oder Karte)"
+            "payment_source": "Bezahlt von (Konto oder Karte)",
+            "payee": "Empfänger (optional)"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
@@ -86,7 +87,8 @@
             "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
             "reminders": "Bei Einnahmen meist aus.",
             "currency": "Nur relevant, wenn kein Konto/keine Karte gewählt ist.",
-            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten."
+            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten.",
+            "payee": "Wer das Geld bekommt, z. B. die Person, der du das Haushaltsgeld überweist. Gruppiert den Fixkosten-Plan."
           }
         },
         "reconfigure": {
@@ -103,7 +105,8 @@
             "auto_advance": "Automatisch abgebucht",
             "notes": "Notizen",
             "reminders": "Erinnerungen senden",
-            "payment_source": "Bezahlt von (Konto oder Karte)"
+            "payment_source": "Bezahlt von (Konto oder Karte)",
+            "payee": "Empfänger (optional)"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
@@ -111,7 +114,8 @@
             "auto_advance": "An: Datum springt nach Fälligkeit automatisch weiter (Lastschrift). Aus: Du musst 'Als bezahlt markieren' drücken, sonst wird täglich an die Überfälligkeit erinnert.",
             "reminders": "Bei Einnahmen meist aus.",
             "currency": "Nur relevant, wenn kein Konto/keine Karte gewählt ist.",
-            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten."
+            "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten.",
+            "payee": "Wer das Geld bekommt, z. B. die Person, der du das Haushaltsgeld überweist. Gruppiert den Fixkosten-Plan."
           }
         }
       },
@@ -329,7 +333,13 @@
         "name": "Gesamtsaldo aller Konten"
       },
       "transactions_this_month": {
-        "name": "Buchungen diesen Monat"
+        "name": "Buchungen"
+      },
+      "spent_this_month": {
+        "name": "Gebucht diesen Monat"
+      },
+      "fixed_costs": {
+        "name": "Fixkosten pro Monat"
       }
     },
     "button": {
@@ -338,6 +348,27 @@
       },
       "check_reminders": {
         "name": "Erinnerungen jetzt prüfen"
+      },
+      "save_booking": {
+        "name": "Buchung speichern"
+      },
+      "save_subscription": {
+        "name": "Als Abo speichern"
+      },
+      "save_budget": {
+        "name": "Budget speichern"
+      },
+      "export": {
+        "name": "Exportieren (CSV/JSON)"
+      },
+      "save_edit": {
+        "name": "Änderung speichern"
+      },
+      "delete_edit": {
+        "name": "Löschen"
+      },
+      "test_notify": {
+        "name": "Testnachricht senden"
       }
     },
     "calendar": {
@@ -348,26 +379,144 @@
     "number": {
       "monthly_budget": {
         "name": "Monatsbudget"
+      },
+      "form_amount": {
+        "name": "Buchung Betrag"
+      },
+      "budget_amount": {
+        "name": "Budget Betrag"
+      },
+      "form_reminder_days": {
+        "name": "Erinnerung Tage vorher"
       }
     },
     "todo": {
       "open_payments": {
         "name": "Offene Zahlungen"
       }
+    },
+    "select": {
+      "form_source": {
+        "name": "Buchung Konto/Karte"
+      },
+      "form_entry_type": {
+        "name": "Buchung Typ",
+        "state": {
+          "expense": "Ausgabe",
+          "income": "Einnahme"
+        }
+      },
+      "form_category": {
+        "name": "Buchung Kategorie",
+        "state": {
+          "housing": "Wohnen & Miete",
+          "utilities": "Strom, Wasser & Energie",
+          "telecom": "Internet & Handy",
+          "insurance": "Versicherung",
+          "mobility": "Mobilität",
+          "health": "Gesundheit & Fitness",
+          "food": "Lebensmittel & Haushalt",
+          "streaming": "Streaming",
+          "software": "Software & Apps",
+          "loans": "Kredite & Raten",
+          "taxes": "Steuern & Gebühren",
+          "education": "Bildung & Kinder",
+          "savings": "Sparen & Vorsorge",
+          "other": "Sonstige Ausgaben",
+          "salary": "Lohn & Gehalt",
+          "side_income": "Nebeneinkommen",
+          "rental_income": "Mieteinnahmen",
+          "pension": "Rente & Pension",
+          "investment": "Zinsen & Dividenden",
+          "other_income": "Sonstige Einnahmen",
+          "transfer": "Überweisung",
+          "adjustment": "Saldo-Korrektur"
+        }
+      },
+      "form_currency": {
+        "name": "Buchung Währung",
+        "state": {
+          "account": "Kontowährung"
+        }
+      },
+      "form_interval": {
+        "name": "Abo Intervall",
+        "state": {
+          "weekly": "Wöchentlich",
+          "biweekly": "Alle 2 Wochen",
+          "monthly": "Monatlich",
+          "quarterly": "Vierteljährlich",
+          "semiannual": "Halbjährlich",
+          "yearly": "Jährlich"
+        }
+      },
+      "budget_currency": {
+        "name": "Budget Währung"
+      },
+      "budget_category": {
+        "name": "Budget Kategorie",
+        "state": {
+          "_total": "Gesamtbudget",
+          "housing": "Wohnen & Miete",
+          "utilities": "Strom, Wasser & Energie",
+          "telecom": "Internet & Handy",
+          "insurance": "Versicherung",
+          "mobility": "Mobilität",
+          "health": "Gesundheit & Fitness",
+          "food": "Lebensmittel & Haushalt",
+          "streaming": "Streaming",
+          "software": "Software & Apps",
+          "loans": "Kredite & Raten",
+          "taxes": "Steuern & Gebühren",
+          "education": "Bildung & Kinder",
+          "savings": "Sparen & Vorsorge",
+          "other": "Sonstige Ausgaben",
+          "salary": "Lohn & Gehalt",
+          "side_income": "Nebeneinkommen",
+          "rental_income": "Mieteinnahmen",
+          "pension": "Rente & Pension",
+          "investment": "Zinsen & Dividenden",
+          "other_income": "Sonstige Einnahmen",
+          "transfer": "Überweisung",
+          "adjustment": "Saldo-Korrektur"
+        }
+      },
+      "booking_month": {
+        "name": "Buchungsliste Monat",
+        "state": {
+          "current": "Aktueller Monat"
+        }
+      },
+      "edit_target": {
+        "name": "Fixkosten bearbeiten"
+      },
+      "edit_booking": {
+        "name": "Buchung bearbeiten"
+      }
+    },
+    "text": {
+      "form_description": {
+        "name": "Buchung Beschreibung / Name"
+      }
+    },
+    "date": {
+      "form_date": {
+        "name": "Buchung Datum"
+      }
     }
   },
   "exceptions": {
     "unknown_source": {
-      "message": "Kein Konto und keine Karte namens '{value}'."
+      "message": "Kein Konto und keine Karte namens „{value}“."
     },
     "ambiguous_source": {
-      "message": "'{value}' passt auf mehrere Konten, nutze 'Bank / Konto' oder die ID."
+      "message": "„{value}“ passt auf mehrere Konten. Nutze „Bank / Konto“, den Kontostand-Sensor oder die ID."
     },
     "unknown_subscription": {
-      "message": "Kein Eintrag namens '{value}'."
+      "message": "Kein Eintrag namens „{value}“."
     },
     "unknown_transaction": {
-      "message": "Keine Buchung mit ID '{value}'."
+      "message": "Keine Buchung mit ID „{value}“."
     },
     "no_rate": {
       "message": "Kein Wechselkurs für die Umrechnung verfügbar."
@@ -377,6 +526,9 @@
     },
     "not_loaded": {
       "message": "SubBudget ist nicht eingerichtet."
+    },
+    "form_incomplete": {
+      "message": "Bitte ausfüllen: {fields}."
     }
   },
   "services": {
@@ -386,7 +538,7 @@
       "fields": {
         "source": {
           "name": "Konto oder Karte",
-          "description": "Name, 'Bank / Konto' oder ID."
+          "description": "Kontostand-Sensor des Kontos bzw. Sensor der Karte wählen, oder Name wie „UBS / Privatkonto“."
         },
         "amount": {
           "name": "Betrag",
@@ -426,10 +578,12 @@
       "description": "Verschiebt Geld zwischen zwei Konten, z. B. CHF nach THB.",
       "fields": {
         "from_account": {
-          "name": "Von Konto"
+          "name": "Von Konto",
+          "description": "Kontostand-Sensor des Kontos wählen, oder Name wie „UBS / Privatkonto“."
         },
         "to_account": {
-          "name": "Auf Konto"
+          "name": "Auf Konto",
+          "description": "Kontostand-Sensor des Kontos wählen, oder Name wie „UBS / Privatkonto“."
         },
         "amount": {
           "name": "Gesendeter Betrag",
@@ -452,7 +606,8 @@
       "description": "Bucht eine Korrektur, damit das Konto den angegebenen Stand zeigt.",
       "fields": {
         "account": {
-          "name": "Konto"
+          "name": "Konto",
+          "description": "Kontostand-Sensor des Kontos wählen, oder Name wie „UBS / Privatkonto“."
         },
         "balance": {
           "name": "Neuer Kontostand"
@@ -473,7 +628,8 @@
           "name": "Betrag"
         },
         "source": {
-          "name": "Konto oder Karte"
+          "name": "Konto oder Karte",
+          "description": "Kontostand-Sensor des Kontos bzw. Sensor der Karte wählen, oder Name wie „UBS / Privatkonto“."
         },
         "currency": {
           "name": "Währung",
@@ -502,6 +658,10 @@
         },
         "notes": {
           "name": "Notizen"
+        },
+        "payee": {
+          "name": "Empfänger",
+          "description": "Wer das Geld bekommt (gruppiert den Fixkosten-Plan)."
         }
       }
     },
@@ -512,6 +672,10 @@
         "subscription": {
           "name": "Eintrag",
           "description": "Name oder ID."
+        },
+        "book": {
+          "name": "Buchen",
+          "description": "Aus = nur als bezahlt markieren, ohne Buchung (z.B. wenn der Kontostand das schon enthält)."
         }
       }
     },
@@ -526,12 +690,44 @@
           "name": "Bis"
         },
         "source": {
-          "name": "Konto oder Karte"
+          "name": "Konto oder Karte",
+          "description": "Kontostand-Sensor des Kontos bzw. Sensor der Karte wählen, oder Name wie „UBS / Privatkonto“."
         },
         "bank": {
           "name": "Bank"
         }
       }
+    },
+    "set_budget": {
+      "name": "Budget setzen",
+      "description": "Setzt das Monatsbudget einer Währung, gesamt oder für eine Kategorie. 0 entfernt es.",
+      "fields": {
+        "currency": {
+          "name": "Währung"
+        },
+        "amount": {
+          "name": "Monatsbudget",
+          "description": "0 = kein Budget."
+        },
+        "category": {
+          "name": "Kategorie",
+          "description": "Leer = Gesamtbudget."
+        }
+      }
+    },
+    "get_dashboard": {
+      "name": "Dashboard erzeugen",
+      "description": "Liefert ein Lovelace-Dashboard (Übersicht, Budget & Erfassung, ein Tab pro Bank) passend zu den aktuellen Banken und Konten.",
+      "fields": {
+        "style": {
+          "name": "Stil",
+          "description": "basic = nur Standard-Karten; enhanced = flex-table-card und Mushroom (vorher per HACS installieren)."
+        }
+      }
+    },
+    "export": {
+      "name": "Exportieren",
+      "description": "Schreibt Buchungen, Fixkosten und Konten als CSV (Excel) und alle Daten als JSON nach /config/subbudget_exports (nicht öffentlich) und zeigt Download-Links (1 Stunde gültig) als Benachrichtigung. Der vorherige Export wird ersetzt."
     }
   }
 }

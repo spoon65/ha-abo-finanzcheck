@@ -10,20 +10,31 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
+from .export import async_register_view, remove_legacy_files
 from .const import CONF_REMINDER_TIME, DEFAULT_REMINDER_TIME, DOMAIN, STORAGE_VERSION
 from .manager import SubBudgetManager, RateCoordinator
 from .services import async_setup_services
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.CALENDAR, Platform.NUMBER, Platform.TODO]
+PLATFORMS = [
+    Platform.SENSOR,
+    Platform.BUTTON,
+    Platform.CALENDAR,
+    Platform.NUMBER,
+    Platform.TODO,
+    Platform.SELECT,
+    Platform.TEXT,
+    Platform.DATE,
+]
 
 type SubBudgetConfigEntry = ConfigEntry[SubBudgetManager]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register services."""
+    """Register services and the export download view."""
     async_setup_services(hass)
+    await async_register_view(hass)
     return True
 
 
@@ -41,6 +52,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SubBudgetConfigEntry) ->
     await manager.coordinator.async_refresh()
 
     entry.runtime_data = manager
+    # Exports of v2.6.0/2.6.1 were in the public www folder: remove them.
+    await hass.async_add_executor_job(remove_legacy_files, hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     hour, minute, second = (
