@@ -226,6 +226,18 @@ async def test_manual_and_dashboard_form(hass: HomeAssistant, aioclient_mock: Ai
     spotify = entry.runtime_data.subscriptions["sub_spotify"]
     assert spotify.mode == "manual" and spotify.reminders and spotify.abo
 
+    # automatic -> variable (stored reminders off): the new mode's default (on, 3 days) applies
+    opt = next(o for o in hass.states.get(sel).attributes["options"] if "Fitness" in o)
+    hass.config_entries.async_update_subentry(entry, entry.subentries["sub_gym"],
+                                              data={**entry.subentries["sub_gym"].data, "reminders": False})
+    await hass.async_block_till_done()
+    await call("select", "select_option", {"entity_id": sel, "option": opt})
+    await call("select", "select_option", {"entity_id": "select.subbudget_execution", "option": "Variabler Betrag (Rechnung prüfen)"})
+    assert float(hass.states.get("number.subbudget_reminder_days_before").state) == 3
+    await call("button", "press", {"entity_id": "button.subbudget_save_change"})
+    gym = entry.runtime_data.subscriptions["sub_gym"]
+    assert gym.mode == "variable" and gym.reminders and gym.reminder_days == 3
+
 
 async def test_recent_descriptions(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
     """Earlier booking texts can be picked again, so the same payee keeps the same text."""

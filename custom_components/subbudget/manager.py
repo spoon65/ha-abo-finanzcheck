@@ -1467,9 +1467,12 @@ class SubBudgetManager:
             return 0 if self.draft_mode() == MODE_AUTO else 3
         return int(days)
 
-    def _apply_form_flags(self, data: dict[str, Any]) -> None:
-        """Reminders (0 days = off) and the Abo flag from the dashboard form."""
-        if self.draft.get("reminder_days") is not None or "reminders" not in data:
+    def _apply_form_flags(self, data: dict[str, Any], mode_changed: bool = False) -> None:
+        """Reminders (0 days = off) and the Abo flag from the dashboard form.
+
+        A new mode without an explicit lead time gets that mode's default.
+        """
+        if self.draft.get("reminder_days") is not None or "reminders" not in data or mode_changed:
             days = self.draft_reminder_days()
             data["reminders"] = days > 0
             if days > 0:
@@ -1674,7 +1677,7 @@ class SubBudgetManager:
         )
         data["auto_advance"] = data["mode"] == MODE_AUTO  # for older versions
         # 0 = no reminders, otherwise "X days before" (+ on the due day and when overdue)
-        self._apply_form_flags(data)
+        self._apply_form_flags(data, mode_changed=data["mode"] != sub.mode)
         due = self.draft.get("date")
         current_due = self.next_due(sub.subentry_id)
         # A new date means: the schedule starts again from there.
