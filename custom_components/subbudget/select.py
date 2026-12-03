@@ -58,7 +58,6 @@ async def async_setup_entry(
             DraftSelect(m, "form_currency", "currency", lambda: ["account", *CURRENCIES], "account", "mdi:currency-sign"),
             DraftSelect(m, "form_interval", "interval", lambda: INTERVALS, "monthly", "mdi:repeat"),
             DraftSelect(m, "form_mode", "mode", lambda: MODES, MODE_AUTO, "mdi:robot-outline"),
-            DraftSelect(m, "form_abo", "abo", lambda: ["cat", "yes", "no"], "cat", "mdi:television-classic"),
             DraftSelect(m, "budget_currency", "budget_currency", lambda: CURRENCIES, CURRENCY_CHF, "mdi:currency-sign"),
             DraftSelect(
                 m, "budget_category", "budget_category",

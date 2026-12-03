@@ -79,8 +79,7 @@
             "reminders": "Reminders",
             "payment_source": "Paid from (account or card)",
             "payee": "Payee (optional)",
-            "mode": "Execution",
-            "abo": "Is a subscription"
+            "mode": "Execution"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
@@ -90,7 +89,6 @@
             "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
             "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan.",
             "mode": "Automatic: standing order, direct debit, card subscription or fixed income. Booked by itself on the due date, no nagging. Manual: fixed amount you pay yourself and tick off. Variable: bill with changing amount (power, water). Reminder, record the amount as a booking yourself, then tick off.",
-            "abo": "Listed in the subscription group of the fixed costs (e.g. Spotify, Netflix, gym).",
             "amount": "Variable amount: estimate. Once real payments exist, the average of the last 3 is used."
           }
         },
@@ -109,8 +107,7 @@
             "reminders": "Reminders",
             "payment_source": "Paid from (account or card)",
             "payee": "Payee (optional)",
-            "mode": "Execution",
-            "abo": "Is a subscription"
+            "mode": "Execution"
           },
           "data_description": {
             "start_date": "Further due dates are calculated from this date.",
@@ -120,7 +117,6 @@
             "payment_source": "Account or credit card the payment is booked on. Its currency overrides the currency below.",
             "payee": "Who receives the money, e.g. a person you transfer the household money to. Groups the fixed-cost plan.",
             "mode": "Automatic: standing order, direct debit, card subscription or fixed income. Booked by itself on the due date, no nagging. Manual: fixed amount you pay yourself and tick off. Variable: bill with changing amount (power, water). Reminder, record the amount as a booking yourself, then tick off.",
-            "abo": "Listed in the subscription group of the fixed costs (e.g. Spotify, Netflix, gym).",
             "amount": "Variable amount: estimate. Once real payments exist, the average of the last 3 is used."
           }
         }
@@ -519,14 +515,6 @@
           "auto": "Automatic (standing order / direct debit / card)",
           "manual": "Pay manually (fixed amount)",
           "variable": "Variable amount (check bill)"
-        }
-      },
-      "form_abo": {
-        "name": "Is a subscription",
-        "state": {
-          "cat": "By category (streaming / software)",
-          "yes": "Yes, subscription",
-          "no": "No, fixed cost"
         }
       },
       "form_recent": {

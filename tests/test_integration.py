@@ -39,7 +39,7 @@ async def test_config_and_subentry_flow(hass: HomeAssistant, aioclient_mock: Aio
         result["flow_id"],
         {"name": "Netflix", "amount": 419.0, "currency": "THB", "interval": "monthly",
          "start_date": "2026-12-05", "category": "streaming", "reminder_days": 3, "mode": "auto",
-         "reminders": "default", "abo": True},
+         "reminders": "default"},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()

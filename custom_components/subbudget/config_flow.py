@@ -22,8 +22,6 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CATEGORIES,
-    ABO_CATEGORIES,
-    CONF_ABO,
     CONF_ACCOUNT,
     CONF_AMOUNT,
     CONF_AUTO_ADVANCE,
@@ -257,7 +255,6 @@ def _subscription_schema(entry: ConfigEntry) -> vol.Schema:
                     mode=selector.SelectSelectorMode.LIST,
                 )
             ),
-            vol.Required(CONF_ABO, default=False): selector.BooleanSelector(),
             vol.Optional(CONF_NOTES): selector.TextSelector(
                 selector.TextSelectorConfig(multiline=True)
             ),
@@ -275,8 +272,6 @@ def form_values(data: dict[str, Any]) -> dict[str, Any]:
         values[CONF_MODE] = MODE_AUTO if values.get(CONF_AUTO_ADVANCE, True) else MODE_MANUAL
     reminders = values.get(CONF_REMINDERS)
     values[CONF_REMINDERS] = REMINDERS_DEFAULT if reminders is None else ("on" if reminders else "off")
-    if CONF_ABO not in values:
-        values[CONF_ABO] = values.get(CONF_CATEGORY) in ABO_CATEGORIES
     return values
 
 

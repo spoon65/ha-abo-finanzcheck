@@ -226,7 +226,7 @@ async def test_manual_and_dashboard_form(hass: HomeAssistant, aioclient_mock: Ai
     opt = next(o for o in hass.states.get(sel).attributes["options"] if "Spotify" in o)
     await call("select", "select_option", {"entity_id": sel, "option": opt})
     assert hass.states.get("select.subbudget_execution").state.startswith("Automatisch")
-    assert hass.states.get("select.subbudget_is_a_subscription").state == "Ja, ist ein Abo"
+    assert hass.states.get("select.subbudget_is_a_subscription") is None
     await call("select", "select_option", {"entity_id": sel, "option": opt})
     await call("select", "select_option", {"entity_id": "select.subbudget_execution", "option": "Manuell bezahlen (fester Betrag)"})
     await call("button", "press", {"entity_id": "button.subbudget_save_change"})

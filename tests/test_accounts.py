@@ -343,8 +343,8 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     from homeassistant.helpers.template import Template
     nxt = next(c for c in dash["views"][0]["cards"] if c.get("title") == "📅 Nächste Zahlungen")
     assert "Gym" in Template(nxt["content"], hass).async_render(strict=True)
-    abos = hass.states.get("sensor.subbudget_fixed_costs_per_month").attributes["chf_abos"]
-    assert [a["name"] for a in abos] == ["Netflix"] and abos[0]["interval"] == "monatlich"
+    attrs = hass.states.get("sensor.subbudget_fixed_costs_per_month").attributes
+    assert "chf_abos" not in attrs and "abos" not in attrs
     # templates render
     for view in dash["views"]:
         all_cards = [*view.get("cards", []), *(c for sec in view.get("sections", []) for c in sec["cards"])]
@@ -434,9 +434,9 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     assert any("Als Nächstes" in json.dumps(c, ensure_ascii=False) for sec in view["sections"] for c in sec["cards"])
     assert all(c["grid_options"] == {"columns": "full"} for sec in view["sections"] if sec.get("column_span", 1) > 1 for c in sec["cards"])
     assert "Posten bearbeiten" in json.dumps(view)
-    assert st.attributes["abos"] == {"CHF": {"count": 1, "per_month": 20.0, "planned_month": 20.0, "status": "open"}}
-    # rows for table cards; subscriptions folded into one "Abos" line
-    assert [r["name"] for r in st.attributes["chf_monthly"]] == ["Abos (1, Ø pro Monat)"]
+    # rows for table cards; subscriptions are ordinary monthly entries (no separate "Abos" line)
+    assert "abos" not in st.attributes
+    assert [r["name"] for r in st.attributes["chf_monthly"]] == ["Netflix"]
     assert st.attributes["thb_monthly"][0]["to"] == "Fern"
     assert [r["month"] for r in st.attributes["thb_yearly"]] == ["Okt", "Dez"]
     # enhanced dashboard: flex-table + Mushroom, templates render

@@ -57,7 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SubBudgetConfigEntry) ->
     # The reminder field is a select since v2.12.3: drop the old number entity.
     ent_reg = er.async_get(hass)
     for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
-        if ent.domain == "number" and ent.unique_id.endswith("_form_reminder_days"):
+        if (ent.domain, ent.unique_id.rsplit("_form_", 1)[-1]) in (("number", "reminder_days"), ("select", "abo")):
             ent_reg.async_remove(ent.entity_id)
     # Exports of v2.6.0/2.6.1 were in the public www folder: remove them.
     await hass.async_add_executor_job(remove_legacy_files, hass)

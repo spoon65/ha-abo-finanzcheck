@@ -79,8 +79,7 @@
             "reminders": "Erinnerungen",
             "payment_source": "Bezahlt von (Konto oder Karte)",
             "payee": "Empfänger (optional)",
-            "mode": "Ausführung",
-            "abo": "Ist ein Abo"
+            "mode": "Ausführung"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
@@ -90,7 +89,6 @@
             "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten.",
             "payee": "Wer das Geld bekommt, z. B. die Person, der du das Haushaltsgeld überweist. Gruppiert den Fixkosten-Plan.",
             "mode": "Automatisch: Dauerauftrag, Lastschrift, Abo per Karte oder fixer Eingang. Wird am Fälligkeitstag selbst verbucht, kein Nachhaken. Manuell: fester Betrag, den du selbst zahlst und abhakst. Variabel: Rechnung mit schwankendem Betrag (Strom, Wasser). Erinnerung, Betrag selbst als Buchung erfassen, dann abhaken.",
-            "abo": "Erscheint in der Abo-Gruppe der Fixkosten (z. B. Spotify, Netflix, Fitness).",
             "amount": "Bei variablem Betrag: Schätzwert. Sobald echte Zahlungen da sind, wird mit dem Ø der letzten 3 gerechnet."
           }
         },
@@ -109,8 +107,7 @@
             "reminders": "Erinnerungen",
             "payment_source": "Bezahlt von (Konto oder Karte)",
             "payee": "Empfänger (optional)",
-            "mode": "Ausführung",
-            "abo": "Ist ein Abo"
+            "mode": "Ausführung"
           },
           "data_description": {
             "start_date": "Ab diesem Datum wird im Intervall weitergerechnet.",
@@ -120,7 +117,6 @@
             "payment_source": "Konto oder Kreditkarte, auf das gebucht wird. Dessen Währung ersetzt die Währung unten.",
             "payee": "Wer das Geld bekommt, z. B. die Person, der du das Haushaltsgeld überweist. Gruppiert den Fixkosten-Plan.",
             "mode": "Automatisch: Dauerauftrag, Lastschrift, Abo per Karte oder fixer Eingang. Wird am Fälligkeitstag selbst verbucht, kein Nachhaken. Manuell: fester Betrag, den du selbst zahlst und abhakst. Variabel: Rechnung mit schwankendem Betrag (Strom, Wasser). Erinnerung, Betrag selbst als Buchung erfassen, dann abhaken.",
-            "abo": "Erscheint in der Abo-Gruppe der Fixkosten (z. B. Spotify, Netflix, Fitness).",
             "amount": "Bei variablem Betrag: Schätzwert. Sobald echte Zahlungen da sind, wird mit dem Ø der letzten 3 gerechnet."
           }
         }
@@ -519,14 +515,6 @@
           "auto": "Automatisch (Dauerauftrag / Lastschrift / Karte)",
           "manual": "Manuell bezahlen (fester Betrag)",
           "variable": "Variabler Betrag (Rechnung prüfen)"
-        }
-      },
-      "form_abo": {
-        "name": "Ist ein Abo",
-        "state": {
-          "cat": "Nach Kategorie (Streaming / Software)",
-          "yes": "Ja, ist ein Abo",
-          "no": "Nein, Fixkosten"
         }
       },
       "form_recent": {

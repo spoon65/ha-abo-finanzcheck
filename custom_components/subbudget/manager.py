@@ -933,7 +933,6 @@ class SubBudgetManager:
         month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
         year_start, year_end = date(today.year, 1, 1), date(today.year, 12, 31)
         items: list[dict[str, Any]] = []
-        abos = {cur: {"count": 0, "per_month": 0.0, "planned_month": 0.0, "statuses": set()} for cur in CURRENCIES}
         totals = {
             cur: dict.fromkeys(
                 ("monthly", "yearly", "per_month", "per_year", "planned_month",
@@ -962,13 +961,6 @@ class SubBudgetManager:
                 return "overdue" if any(d < today and not paid(d) for d in dates) else "open"
 
             is_monthly = MONTHLY_FACTOR[sub.interval] >= 1
-            is_abo = sub.abo
-            if is_abo:
-                grp = abos[sub.currency]
-                grp["count"] += 1
-                grp["per_month"] += sub.monthly_amount
-                grp["planned_month"] += sub.amount * len(month_dates)
-                grp["statuses"].add(status(month_dates))
             t = totals[sub.currency]
             t["monthly" if is_monthly else "yearly"] += sub.monthly_amount * (1 if is_monthly else 12)
             t["per_month"] += sub.monthly_amount
@@ -996,7 +988,7 @@ class SubBudgetManager:
                     "paid_from": self.source_label(sub.payment_source),
                     "category": sub.category,
                     "status": status(month_dates if is_monthly else year_dates),
-                    "abo": is_abo,
+                    "abo": sub.abo,
                     "mode": sub.mode,
                     "badge": self.badge(sub),
                     "variable": sub.is_variable,
@@ -1021,17 +1013,6 @@ class SubBudgetManager:
             if item["payee"]:
                 per = payees.setdefault(item["payee"], dict.fromkeys(CURRENCIES, 0.0))
                 per[item["currency"]] = round(per[item["currency"]] + item["per_month"], 2)
-        abo_groups = {}
-        for cur, grp in abos.items():
-            if not grp["count"]:
-                continue
-            sts = grp["statuses"]
-            abo_groups[cur] = {
-                "count": grp["count"],
-                "per_month": round(grp["per_month"], 2),
-                "planned_month": round(grp["planned_month"], 2),
-                "status": next((s for s in ("overdue", "open", "paid") if s in sts), "none"),
-            }
         month_names = ["", "Jan", "Feb", "März", "April", "Mai", "Juni", "Juli", "Aug", "Sept", "Okt", "Nov", "Dez"]
         icons = {"paid": "✅", "open": "⏳", "overdue": "⚠️", "none": "–"}
         rows: dict[str, list[dict[str, Any]]] = {}
@@ -1047,35 +1028,10 @@ class SubBudgetManager:
                         "status": icons[i["status"]],
                     }
                     for i in items
-                    if i["currency"] == cur and i["group"] == grp and not i["abo"]
+                    if i["currency"] == cur and i["group"] == grp
                 ]
-            if (ab := abo_groups.get(cur)) is not None:
-                rows[f"{cur.lower()}_monthly"].append(
-                    {
-                        "month": "", "sort": 0, "name": f"Abos ({ab['count']}, Ø pro Monat)",
-                        "amount": ab["per_month"], "to": "–", "status": icons[ab["status"]],
-                    }
-                )
-        for cur in CURRENCIES:
-            # every subscription on its own, next due first
-            rows[f"{cur.lower()}_abos"] = [
-                {
-                    "sort": i["next_due"],
-                    "next_due": f"{i['next_due'][8:10]}.{i['next_due'][5:7]}.{i['next_due'][:4]}",
-                    "name": i["name"],
-                    "interval": INTERVAL_LABELS_DE.get(i["interval"], i["interval"]),
-                    "amount": i["amount"],
-                    "per_month": i["per_month"],
-                    "to": i["paid_from"] or "–",
-                    "badge": i["badge"],
-                    "status": icons[i["status"]],
-                }
-                for i in sorted(items, key=lambda i: i["next_due"])
-                if i["currency"] == cur and i["abo"]
-            ]
         return {
             "month": today.strftime("%Y-%m"),
-            "abos": abo_groups,
             **rows,
             "year": today.year,
             "items": items,
@@ -1559,9 +1515,6 @@ class SubBudgetManager:
             data["reminders"] = days >= 0
             if days >= 0:
                 data["reminder_days"] = days
-        abo = self.draft.get("abo")
-        if abo in ("yes", "no"):
-            data["abo"] = abo == "yes"
 
     def _check_duplicate(self, name: str, amount: float, exclude: str | None = None) -> None:
         """Refuse a subscription that already exists (same name, or nearly same name and amount)."""
@@ -1625,7 +1578,7 @@ class SubBudgetManager:
     EDIT_NEW = "– nichts gewählt –"
     _FORM_KEYS = (
         "description", "amount", "date", "entry_type", "category", "interval", "currency", "source", "reminder_days",
-        "mode", "abo",
+        "mode",
     )
 
     def edit_choices(self, kind: str | None = None) -> dict[str, str]:
@@ -1687,7 +1640,7 @@ class SubBudgetManager:
                 entry_type=sub.entry_type, category=sub.category, interval=sub.interval,
                 source=sub.payment_source,
                 reminder_days=sub.reminder_days if sub.reminders else REMINDER_OFF,
-                mode=sub.mode, abo="yes" if sub.abo else "no",
+                mode=sub.mode,
             )
         elif kind == "tx":
             tx = next(t for t in self.transactions if t.id == ident)
