@@ -542,3 +542,64 @@ async def test_export_download_requires_auth(
     assert (await client.get(plain)).status == 200
     assert (await client.get("/api/subbudget/export/..%2Fsecrets.yaml")).status in (400, 404)
     assert (await client.get("/api/subbudget/export/other.txt")).status == 404
+
+
+async def test_dashboard_edit(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory):
+    freezer.move_to("2026-12-03 08:00:00+00:00")
+    await hass.config.async_set_time_zone("UTC")
+    aioclient_mock.get(RATE_API_URL, json={"rates": {"THB": 40.0}})
+    entry = _entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    sel, save, delete = "select.subbudget_edit_entry", "button.subbudget_save_change", "button.subbudget_delete"
+
+    async def call(domain, service, data):
+        await hass.services.async_call(domain, service, data, blocking=True)
+        await hass.async_block_till_done()
+
+    # nothing chosen -> clear error
+    with pytest.raises(ServiceValidationError, match="Bearbeiten"):
+        await call("button", "press", {"entity_id": save})
+
+    await call(DOMAIN, "add_transaction", {"source": "acc_ubs", "amount": 20, "description": "Coop", "category": "food"})
+    opts = hass.states.get(sel).attributes["options"]
+    tx_opt = next(o for o in opts if "Coop" in o)
+    abo_opt = next(o for o in opts if "Netflix" in o)
+    assert opts[0] == "– neu erfassen –" and tx_opt.startswith("📒 03.12. Coop") and abo_opt.startswith("🔁 Netflix")
+
+    # change a booking: amount and description are prefilled, then edited
+    await call("select", "select_option", {"entity_id": sel, "option": tx_opt})
+    assert val(hass, "number.subbudget_booking_amount") == 20
+    assert hass.states.get("text.subbudget_booking_description_name").state == "Coop"
+    await call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 25})
+    await call("button", "press", {"entity_id": save})
+    m = entry.runtime_data
+    coop = [t for t in m.transactions if t.description == "Coop"]
+    assert len(coop) == 1 and coop[0].amount == 25 and coop[0].category == "food"
+    assert hass.states.get(sel).state == "– neu erfassen –"
+    assert hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]["text"].startswith("Buchung geändert: Coop, 25.00 CHF")
+
+    # change a subscription (amount; same date keeps the schedule)
+    sid = next(s for s, sub in m.subscriptions.items() if sub.name == "Netflix")
+    due = m.next_due(sid)
+    await call("select", "select_option", {"entity_id": sel, "option": abo_opt})
+    await call("number", "set_value", {"entity_id": "number.subbudget_booking_amount", "value": 22.9})
+    await call("text", "set_value", {"entity_id": "text.subbudget_booking_description_name", "value": "Netflix Premium"})
+    await call("button", "press", {"entity_id": save})
+    m = entry.runtime_data
+    assert m.subscriptions[sid].amount == 22.9 and m.subscriptions[sid].name == "Netflix Premium"
+    assert m.next_due(sid) == due
+    assert "Abo geändert: Netflix Premium, 22.90" in hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]["text"]
+
+    # delete the booking and the subscription
+    opts = hass.states.get(sel).attributes["options"]
+    await call("select", "select_option", {"entity_id": sel, "option": next(o for o in opts if "Coop" in o)})
+    await call("button", "press", {"entity_id": delete})
+    m = entry.runtime_data
+    assert not [t for t in m.transactions if t.description == "Coop"]
+    opts = hass.states.get(sel).attributes["options"]
+    await call("select", "select_option", {"entity_id": sel, "option": next(o for o in opts if "Netflix" in o)})
+    await call("button", "press", {"entity_id": delete})
+    assert sid not in entry.subentries
+    assert hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]["text"].startswith("Abo gelöscht: Netflix Premium")

@@ -1181,7 +1181,7 @@ class SubBudgetManager:
             description=self.draft.get("description", ""),
             currency=self.draft.get("currency"),
         )
-        for key in ("amount", "description", "date"):
+        for key in ("amount", "description", "date", "edit"):
             self.draft.pop(key, None)
         info = self.transaction_info(tx)
         self.note_saved(
@@ -1211,10 +1211,12 @@ class SubBudgetManager:
             data["payment_source"] = source
         return self.draft["description"].strip(), data
 
-    def _check_duplicate(self, name: str, amount: float) -> None:
+    def _check_duplicate(self, name: str, amount: float, exclude: str | None = None) -> None:
         """Refuse a subscription that already exists (same name, or nearly same name and amount)."""
         key = name.casefold()
         for sub in self.subscriptions.values():
+            if sub.subentry_id == exclude:
+                continue
             other = sub.name.casefold()
             similar = SequenceMatcher(None, key, other).ratio() >= 0.8 and abs(sub.amount - amount) < 0.005
             if other == key or similar:
@@ -1256,3 +1258,149 @@ class SubBudgetManager:
         months = {t.date.strftime("%Y-%m") for t in self.transactions}
         months.discard(current)
         return sorted(months, reverse=True)[:24]
+
+    # ------------------------------------------------- edit from the dashboard
+    EDIT_NEW = "– neu erfassen –"
+    _FORM_KEYS = ("description", "amount", "date", "entry_type", "category", "interval", "currency", "source")
+
+    def edit_choices(self) -> dict[str, str]:
+        """Label -> target ("sub:<id>" / "tx:<id>") for the edit select."""
+        choices: dict[str, str] = {self.EDIT_NEW: ""}
+        for sub in sorted(self.subscriptions.values(), key=lambda s: s.name.casefold()):
+            label = f"🔁 {sub.name} · {fmt_money(sub.amount)} {sub.currency}"
+            while label in choices:
+                label += " "
+            choices[label] = f"sub:{sub.subentry_id}"
+        start, end = self.view_bounds()
+        txs = [t for t in self.transactions if start <= t.date <= end and t.category != "adjustment"]
+        for t in sorted(txs, key=lambda t: (t.date, t.id), reverse=True)[:60]:
+            text = t.description or CATEGORY_LABELS_DE.get(t.category, t.category)
+            label = f"📒 {t.date:%d.%m.} {text} · {fmt_money(t.amount)} {t.currency}"
+            while label in choices:
+                label += " "
+            choices[label] = f"tx:{t.id}"
+        return choices
+
+    @property
+    def edit_label(self) -> str:
+        target = self.draft.get("edit")
+        for label, value in self.edit_choices().items():
+            if value == (target or ""):
+                return label
+        return self.EDIT_NEW
+
+    def _edit_target(self) -> tuple[str, Any]:
+        target = self.draft.get("edit") or ""
+        kind, _, ident = target.partition(":")
+        if kind == "sub" and ident in self.subscriptions:
+            return kind, self.subscriptions[ident]
+        if kind == "tx":
+            tx = next((t for t in self.transactions if t.id == ident), None)
+            if tx is not None:
+                return kind, tx
+        raise ServiceValidationError("Bitte zuerst oben bei „Bearbeiten“ ein Abo oder eine Buchung wählen.")
+
+    def select_edit(self, label: str) -> None:
+        """Load the chosen subscription/booking into the form fields."""
+        target = self.edit_choices().get(label, "")
+        for key in self._FORM_KEYS:
+            self.draft.pop(key, None)
+        self.draft["edit"] = target or None
+        kind, _, ident = target.partition(":")
+        if kind == "sub":
+            sub = self.subscriptions[ident]
+            self.draft.update(
+                description=sub.name, amount=sub.amount, date=self.next_due(ident),
+                entry_type=sub.entry_type, category=sub.category, interval=sub.interval,
+                source=sub.payment_source,
+            )
+        elif kind == "tx":
+            tx = next(t for t in self.transactions if t.id == ident)
+            self.draft.update(
+                description=tx.description,
+                amount=tx.original_amount if tx.original_currency else tx.amount,
+                currency=tx.original_currency, date=tx.date, entry_type=tx.entry_type,
+                category=tx.category, source=tx.card_id or tx.account_id,
+            )
+        self.signal()
+
+    def _clear_edit(self) -> None:
+        for key in (*self._FORM_KEYS, "edit"):
+            self.draft.pop(key, None)
+
+    async def async_save_edit(self) -> None:
+        """Write the form back into the chosen subscription or booking."""
+        kind, item = self._edit_target()
+        self._require_draft("amount")
+        amount = float(self.draft["amount"])
+        if kind == "sub":
+            await self._async_save_sub(item, amount)
+            return
+        if item.transfer_id:
+            raise ServiceValidationError("Überweisungen kann man nur löschen und neu erfassen.")
+        source = self.draft_source() or item.card_id or item.account_id
+        account_id, card_id = self.resolve_source(source)
+        acc_cur = self.accounts[account_id].currency
+        currency = self.draft.get("currency")
+        original_amount = original_currency = None
+        if currency and currency != acc_cur:
+            converted = self.convert(amount, currency, acc_cur)
+            if converted is None:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_rate")
+            original_amount, original_currency, amount = amount, currency, converted
+        item.date = self.draft.get("date") or item.date
+        item.amount = round(amount, 2)
+        item.currency = acc_cur
+        item.entry_type = self.draft.get("entry_type", item.entry_type)
+        item.account_id, item.card_id = account_id, card_id
+        item.category = self.draft.get("category", item.category)
+        item.description = (self.draft.get("description") or "").strip()
+        item.original_amount, item.original_currency = original_amount, original_currency
+        self._clear_edit()
+        await self._async_save()
+        info = self.transaction_info(item)
+        self.note_saved(
+            f"Buchung geändert: {info['text']}, {fmt_money(item.amount)} {item.currency}"
+            f" ({info['via']}, {item.date:%d.%m.%Y})"
+        )
+
+    async def _async_save_sub(self, sub: Subscription, amount: float) -> None:
+        name = (self.draft.get("description") or "").strip() or sub.name
+        self._check_duplicate(name, amount, exclude=sub.subentry_id)
+        subentry = self.entry.subentries[sub.subentry_id]
+        data = dict(subentry.data)
+        source = self.draft.get("source")
+        if source in self.accounts or source in self.cards:
+            data["payment_source"] = source
+            data["currency"] = self.source_currency(source) or data["currency"]
+        data.update(
+            amount=amount,
+            entry_type=self.draft.get("entry_type", sub.entry_type),
+            category=self.draft.get("category", sub.category),
+            interval=self.draft.get("interval", sub.interval),
+        )
+        due = self.draft.get("date")
+        current_due = self.next_due(sub.subentry_id)
+        # A new date means: the schedule starts again from there.
+        if due and due != current_due:
+            data["start_date"] = due.isoformat()
+        else:
+            due = current_due
+        self._clear_edit()
+        self.note_saved(
+            f"Abo geändert: {name}, {fmt_money(amount)} {data['currency']}"
+            f" {INTERVAL_LABELS_DE.get(data['interval'], data['interval'])}, nächste Fälligkeit {due:%d.%m.%Y}"
+        )
+        self.hass.config_entries.async_update_subentry(self.entry, subentry, data=data, title=name)
+
+    async def async_delete_edit(self) -> None:
+        """Delete the chosen subscription or booking."""
+        kind, item = self._edit_target()
+        self._clear_edit()
+        if kind == "sub":
+            self.note_saved(f"Abo gelöscht: {item.name}, {fmt_money(item.amount)} {item.currency}")
+            self.hass.config_entries.async_remove_subentry(self.entry, item.subentry_id)
+            return
+        text = item.description or CATEGORY_LABELS_DE.get(item.category, item.category)
+        await self.async_delete_transaction(item.id)
+        self.note_saved(f"Buchung gelöscht: {text}, {fmt_money(item.amount)} {item.currency} ({item.date:%d.%m.%Y})")

@@ -37,6 +37,8 @@ async def async_setup_entry(
             FormButton(manager, "save_subscription", "mdi:repeat"),
             FormButton(manager, "save_budget", "mdi:wallet"),
             ExportButton(manager),
+            FormButton(manager, "save_edit", "mdi:content-save-edit"),
+            FormButton(manager, "delete_edit", "mdi:delete"),
         ]
     )
     for sid, sub in manager.subscriptions.items():
@@ -81,9 +83,13 @@ class FormButton(SubBudgetEntity, ButtonEntity):
             await m.async_submit_booking()
         elif self._key == "save_budget":
             await m.async_submit_budget()
+        elif self._key == "save_edit":
+            await m.async_save_edit()
+        elif self._key == "delete_edit":
+            await m.async_delete_edit()
         else:
             title, data = m.submit_subscription_data()
-            for key in ("amount", "description", "date"):
+            for key in ("amount", "description", "date", "edit"):
                 m.draft.pop(key, None)
             first = date.fromisoformat(data[CONF_START_DATE]).strftime("%d.%m.%Y")
             m.note_saved(

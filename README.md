@@ -138,6 +138,14 @@ Die Zahlen stehen als Attribut `month_overview` am Sensor „Budget genutzt“ d
 
 `subbudget.mark_paid` mit `book: false` setzt nur die Fälligkeit weiter, ohne Buchung. Praktisch, wenn der Kontostand die Zahlung schon enthält.
 
+## ✏️ Bearbeiten und Löschen im Dashboard (ab v2.9)
+
+Im Tab **Budget & Erfassung** steht oben im Formular **Bearbeiten**. Dort wählst du ein Abo (🔁) oder eine Buchung (📒) aus dem angezeigten Monat. Die Felder füllen sich mit den gespeicherten Werten. Ändern, dann **Änderung speichern**, oder **Löschen** (mit Rückfrage).
+
+- Abo: Name, Betrag, Konto/Karte, Kategorie und Intervall. Das Datum ist die nächste Fälligkeit; ein anderes Datum startet den Zahlungsplan ab dort neu.
+- Buchung: alle Felder. Überweisungen lassen sich nur löschen (beide Teile) und neu erfassen.
+- „– neu erfassen –“ leert die Auswahl, dann gelten wieder die normalen Speichern-Knöpfe.
+
 ## 💾 Sichern und Exportieren (ab v2.6)
 
 - **Sichern**: Alle Daten liegen in `/config/.storage/` und sind in jedem Home-Assistant-Backup enthalten.

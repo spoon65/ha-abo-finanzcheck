@@ -46,21 +46,20 @@ def _row(entity_id: str | None, name: str) -> dict[str, Any] | None:
     return {"entity": entity_id, "name": name} if entity_id else None
 
 
-def _press(entity_id: str | None, name: str, label: str) -> dict[str, Any] | None:
+def _press(
+    entity_id: str | None, name: str, label: str, icon: str = "mdi:content-save", confirm: str | None = None
+) -> dict[str, Any] | None:
     """Button row that presses a button entity, with a readable label."""
     if not entity_id:
         return None
-    return {
-        "type": "button",
-        "name": name,
-        "icon": "mdi:content-save",
-        "action_name": label,
-        "tap_action": {
-            "action": "perform-action",
-            "perform_action": "button.press",
-            "target": {"entity_id": entity_id},
-        },
+    action: dict[str, Any] = {
+        "action": "perform-action",
+        "perform_action": "button.press",
+        "target": {"entity_id": entity_id},
     }
+    if confirm:
+        action["confirmation"] = {"text": confirm}
+    return {"type": "button", "name": name, "icon": icon, "action_name": label, "tap_action": action}
 
 
 _NUM_JS = "Number(x).toLocaleString('de-CH', {minimumFractionDigits: 2, maximumFractionDigits: 2})"
@@ -333,8 +332,9 @@ def build_dashboard(
 
     # -------------------------------------------------- budget & input
     form = _entities(
-        "✍️ Neue Buchung / neues Abo",
+        "✍️ Erfassen & Bearbeiten",
         [
+            _row(ids.hub("select", "edit_target"), "Bearbeiten (– neu erfassen – = neuer Eintrag)"),
             _row(ids.hub("select", "form_source"), "Konto / Karte"),
             _row(ids.hub("select", "form_entry_type"), "Art (Ausgabe / Einnahme)"),
             _row(ids.hub("number", "form_amount"), "Betrag"),
@@ -346,6 +346,12 @@ def build_dashboard(
             {"type": "section", "label": "Als Abo (Beschreibung = Name, Datum = erste Fälligkeit)"},
             _row(ids.hub("select", "form_interval"), "Intervall"),
             _press(ids.hub("button", "save_subscription"), "Als Abo speichern", "Speichern"),
+            {"type": "section", "label": "Gewähltes Abo / gewählte Buchung (oben bei „Bearbeiten“)"},
+            _press(ids.hub("button", "save_edit"), "Änderung speichern", "Speichern", "mdi:content-save-edit"),
+            _press(
+                ids.hub("button", "delete_edit"), "Löschen", "Löschen", "mdi:delete",
+                "Den gewählten Eintrag wirklich löschen?",
+            ),
         ],
     )
     budgets = _entities(
@@ -364,6 +370,7 @@ def build_dashboard(
         f"{{% set ls = state_attr('{tx_sensor}', 'last_saved') %}}"
         "{% if ls %}✅ **Gespeichert** ({{ ls.time }}): {{ ls.text }}"
         "{% else %}Nach dem Speichern steht hier, was gespeichert wurde. Das Formular leert sich danach.{% endif %}"
+        "\n\nÄndern oder löschen: oben bei **Bearbeiten** ein Abo (🔁) oder eine Buchung (📒) wählen, Felder anpassen, dann **Änderung speichern** oder **Löschen**."
         if tx_sensor else None
     )
     export_card = _entities(

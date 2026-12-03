@@ -360,6 +360,12 @@
       },
       "export": {
         "name": "Export (CSV/JSON)"
+      },
+      "save_edit": {
+        "name": "Save change"
+      },
+      "delete_edit": {
+        "name": "Delete"
       }
     },
     "calendar": {
@@ -474,6 +480,9 @@
         "state": {
           "current": "Current month"
         }
+      },
+      "edit_target": {
+        "name": "Edit entry"
       }
     },
     "text": {
