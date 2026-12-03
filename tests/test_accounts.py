@@ -304,6 +304,7 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await hass.async_block_till_done()
     assert val(hass, "sensor.subbudget_bookings") == 1
     assert hass.states.get("sensor.subbudget_bookings").attributes["month"] == "2026-10"
+    assert hass.states.get("sensor.ubs_privatkonto_balance").attributes["month"] == "2026-10"
 
     dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
     assert [v["path"] for v in dash["views"]] == ["subbudget", "budget", "bank-ubs", "bank-kbank"]
@@ -315,7 +316,8 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     # templates render
     from homeassistant.helpers.template import Template
     for view in dash["views"]:
-        for card in view["cards"]:
+        all_cards = [*view.get("cards", []), *(c for sec in view.get("sections", []) for c in sec["cards"])]
+        for card in all_cards:
             for c in [card, *card.get("cards", [])]:
                 if c["type"] == "markdown":
                     Template(c["content"], hass).async_render(strict=True)

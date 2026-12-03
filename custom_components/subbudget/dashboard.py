@@ -61,6 +61,14 @@ def _press(entity_id: str | None, name: str, label: str) -> dict[str, Any] | Non
     }
 
 
+def _month_heading(entity_id: str) -> str:
+    """Bold "Monat MM.YYYY" line from the sensor's ``month`` attribute."""
+    return (
+        f"{{% set mo = state_attr('{entity_id}', 'month') or '' %}}"
+        "{% if mo %}**{{ mo[5:7] }}.{{ mo[0:4] }}**\n\n{% endif %}"
+    )
+
+
 def _tx_table(entity_id: str, empty: str = "Keine Buchungen.") -> str:
     """Markdown table of the ``transactions`` attribute of a sensor."""
     return (
@@ -236,15 +244,43 @@ def build_dashboard(hass: HomeAssistant, manager: SubBudgetManager) -> dict[str,
                 summary.append(
                     {"entity": ids.get("sensor", card.id, "card_spent_this_month"), "name": f"💳 {card.name}, Monat", "icon": "mdi:credit-card"}
                 )
-        if c := _entities(f"🏦 {bank.name}", summary):
-            cards.append(c)
+        # Layout: bookings left and wide (2 columns), totals right.
+        month_select = ids.hub("select", "booking_month")
+        bookings: list[Any] = []
+        if month_select:
+            bookings.append(
+                {
+                    "type": "entities",
+                    "entities": [
+                        _row(month_select, "Monat (gilt für alle Buchungslisten)")
+                    ],
+                }
+            )
         for a in accounts:
             if eid := acc_balance(a.id):
-                cards.append(
-                    {"type": "markdown", "title": f"{a.name}: Buchungen diesen Monat", "content": _tx_table(eid)}
+                bookings.append(
+                    {
+                        "type": "markdown",
+                        "title": f"{a.name}: Buchungen",
+                        "content": _month_heading(eid) + _tx_table(eid),
+                    }
                 )
+        if c := _entities(f"🏦 {bank.name}", summary):
+            cards.append(c)
+        sections = []
+        if bookings:
+            sections.append({"type": "grid", "column_span": 2, "cards": bookings})
+        if cards:
+            sections.append({"type": "grid", "cards": cards})
         bank_views.append(
-            {"title": bank.name, "path": f"bank-{slugify(bank.name)}", "icon": "mdi:bank", "cards": cards}
+            {
+                "title": bank.name,
+                "path": f"bank-{slugify(bank.name)}",
+                "icon": "mdi:bank",
+                "type": "sections",
+                "max_columns": 3,
+                "sections": sections,
+            }
         )
 
     return {"title": "SubBudget", "views": [overview, planning, *bank_views]}

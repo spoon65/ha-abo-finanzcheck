@@ -370,6 +370,7 @@ class AccountBalanceSensor(SubBudgetEntity, SensorEntity):
         m = self.manager
         acc = self._acc
         start, end = month_bounds(m.today())
+        view_start, view_end = m.view_bounds()
         other = CURRENCY_THB if acc.currency == CURRENCY_CHF else CURRENCY_CHF
         bank = m.banks.get(acc.bank_id)
         return {
@@ -382,7 +383,9 @@ class AccountBalanceSensor(SubBudgetEntity, SensorEntity):
             "income_this_month": m.sum_between(start, end, TYPE_INCOME, account_id=acc.id),
             "expenses_this_month": m.sum_between(start, end, TYPE_EXPENSE, account_id=acc.id),
             "cards": [c.name for c in m.cards.values() if c.account_id == acc.id],
-            "transactions": _tx_list(m, m.transactions_between(start, end, account_id=acc.id)),
+            # Bookings of the month picked in the dashboard (default: current).
+            "month": view_start.strftime("%Y-%m"),
+            "transactions": _tx_list(m, m.transactions_between(view_start, view_end, account_id=acc.id)),
         }
 
 
