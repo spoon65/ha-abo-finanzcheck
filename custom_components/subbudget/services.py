@@ -18,7 +18,10 @@ from .config_flow import clean_subscription
 from .const import (
     CATEGORIES,
     CONF_AMOUNT,
+    CONF_ABO,
     CONF_AUTO_ADVANCE,
+    CONF_MODE,
+    MODES,
     CONF_CATEGORY,
     CONF_CURRENCY,
     CONF_ENTRY_TYPE,
@@ -110,8 +113,11 @@ ADD_SUBSCRIPTION_SCHEMA = vol.Schema(
         vol.Optional(CONF_REMINDER_DAYS, default=DEFAULT_REMINDER_DAYS): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=60)
         ),
-        vol.Optional(CONF_REMINDERS, default=True): cv.boolean,
-        vol.Optional(CONF_AUTO_ADVANCE, default=True): cv.boolean,
+        vol.Optional(CONF_MODE): vol.In(MODES),
+        vol.Optional(CONF_REMINDERS): cv.boolean,
+        vol.Optional(CONF_ABO): cv.boolean,
+        # older field: true = automatic, false = manual (used when mode is missing)
+        vol.Optional(CONF_AUTO_ADVANCE): cv.boolean,
         vol.Optional(CONF_NOTES, default=""): cv.string,
         vol.Optional(CONF_PAYEE): cv.string,
     }
@@ -124,7 +130,11 @@ SET_BUDGET_SCHEMA = vol.Schema(
     }
 )
 MARK_PAID_SCHEMA = vol.Schema(
-    {vol.Required(ATTR_SUBSCRIPTION): cv.string, vol.Optional("book", default=True): cv.boolean}
+    {
+        vol.Required(ATTR_SUBSCRIPTION): cv.string,
+        vol.Optional("book", default=True): cv.boolean,
+        vol.Optional(CONF_AMOUNT): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    }
 )
 GET_TRANSACTIONS_SCHEMA = vol.Schema(
     {
@@ -210,7 +220,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def mark_paid(call: ServiceCall) -> None:
         m = _manager(hass)
-        await m.async_mark_paid(m.find_subscription(call.data[ATTR_SUBSCRIPTION]), book=call.data["book"])
+        await m.async_mark_paid(
+            m.find_subscription(call.data[ATTR_SUBSCRIPTION]),
+            book=call.data["book"],
+            amount=call.data.get(CONF_AMOUNT),
+        )
 
     async def export(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_export()

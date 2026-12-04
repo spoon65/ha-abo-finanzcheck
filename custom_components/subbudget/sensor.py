@@ -477,8 +477,8 @@ class FixedCostsSensor(SubBudgetEntity, SensorEntity):
     _attr_suggested_display_precision = 2
     _attr_icon = "mdi:calendar-sync"
     _unrecorded_attributes = frozenset({
-        "items", "totals", "converted", "abos", "payees",
-        "chf_yearly", "chf_monthly", "thb_yearly", "thb_monthly", "chf_abos", "thb_abos",
+        "items", "totals", "converted", "payees",
+        "chf_yearly", "chf_monthly", "thb_yearly", "thb_monthly",
     })
 
     def __init__(self, manager: SubBudgetManager) -> None:

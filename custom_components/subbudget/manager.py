@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 import csv
@@ -25,9 +26,15 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from .const import (
-    ABO_CATEGORIES,
     CATEGORY_LABELS_DE,
+    MODE_AUTO,
+    MODE_LABELS_DE,
+    MODE_MANUAL,
+    MODE_VARIABLE,
+    MODES,
+    VARIABLE_AVERAGE_OF,
     INTERVAL_LABELS_DE,
+    REMINDER_OFF,
     CURRENCIES,
     MONTHLY_FACTOR,
     EXPENSE_CATEGORIES,
@@ -110,6 +117,7 @@ class SubBudgetManager:
         self.entry = entry
         self._store = store
         self._state: dict[str, dict[str, Any]] = {}
+        self._known_real: dict[str, bool] = {}
         self.last_rate: float | None = None
         # {"CHF": {"_total": 3000, "food": 600}, "THB": {...}}
         self.budgets: dict[str, dict[str, float]] = {}
@@ -171,6 +179,103 @@ class SubBudgetManager:
             for sid, sub in subs
             if sub.subentry_type == SUBENTRY_TYPE
         }
+        self._refresh_variable()
+
+    def _refresh_variable(self) -> None:
+        """Estimated entries plan with what was really paid per period.
+
+        All bookings linked to the entry are summed per billing period (one
+        bill or many purchases, e.g. food), and the last
+        ``VARIABLE_AVERAGE_OF`` completed periods are averaged. The running
+        period never counts: an envelope like food is ticked off at the start
+        of the month and filled during it. ``estimate`` keeps the entered
+        amount; it is used until a completed period with payments exists.
+        """
+        today = self.today()
+        for sid, sub in list(self.subscriptions.items()):
+            if not sub.is_variable:
+                continue
+            base = sub.estimate if sub.estimate is not None else sub.amount
+            current = sub.period_key(today)
+            periods: dict[tuple[int, int], float] = {}
+            for t in self.transactions:
+                if t.subscription_id != sid or t.currency != sub.currency:
+                    continue
+                key = sub.period_key(t.date)
+                if key < current:
+                    periods[key] = periods.get(key, 0.0) + t.amount
+            recent = [periods[k] for k in sorted(periods, reverse=True)[:VARIABLE_AVERAGE_OF]]
+            self._known_real[sid] = bool(recent)
+            amount = round(sum(recent) / len(recent), 2) if recent else base
+            self.subscriptions[sid] = replace(sub, amount=amount, estimate=base)
+
+    def has_real_amount(self, sid: str) -> bool:
+        """Does an estimated entry already plan with real payments (Ø)?"""
+        return self._known_real.get(sid, False)
+
+    @staticmethod
+    def _match_score(sub: Subscription, text: str) -> float:
+        """How well a booking text fits an entry (0 = not at all).
+
+        Exact name/payee beats "name contained in text" (longer names win, so
+        "Auto Versicherung 1" beats "Auto"), which beats fuzzy similarity.
+        """
+        text = text.casefold().strip()
+        if not text:
+            return 0.0
+        best = 0.0
+        for key in (sub.name, sub.payee):
+            key = key.casefold().strip()
+            if not key:
+                continue
+            if key == text:
+                score = 3.0
+            elif key in text:
+                score = 2.0 + len(key) / 1000
+            elif len(text) >= 4 and text in key:
+                score = 1.5
+            else:
+                ratio = SequenceMatcher(None, key, text).ratio()
+                score = ratio if ratio >= 0.75 else 0.0
+            best = max(best, score)
+        return best
+
+    @classmethod
+    def _matches(cls, sub: Subscription, text: str) -> bool:
+        """Does a booking text belong to this entry (name or payee)?"""
+        return cls._match_score(sub, text) > 0
+
+    def _best_entry(self, tx: Transaction) -> Subscription | None:
+        """The estimated entry a manual booking pays, if any (best match wins).
+
+        All entries compete, so "Auto Versicherung 1 Gebühr" goes to the
+        automatic "Auto Versicherung 1" (and is therefore not linked) instead
+        of the estimated "Auto".
+        """
+        if tx.subscription_id or tx.transfer_id or tx.category in NON_BUDGET_CATEGORIES:
+            return None
+        best, best_score = None, 0.0
+        for sub in self.subscriptions.values():
+            if sub.entry_type != tx.entry_type or sub.currency != tx.currency:
+                continue
+            score = self._match_score(sub, tx.description)
+            if score > best_score:
+                best, best_score = sub, score
+        return best if best and best.is_variable else None
+
+    def _link_booking(self, tx: Transaction) -> Subscription | None:
+        """Assign a manual booking to the estimated entry it pays (e.g. "Strom November")."""
+        if sub := self._best_entry(tx):
+            tx.subscription_id = sub.subentry_id
+        return sub
+
+    def _link_recent(self, sub: Subscription, due: date) -> None:
+        """When an estimated entry is ticked off: link a matching booking around its due date."""
+        start = due - timedelta(days=45)
+        for tx in sorted(self.transactions, key=lambda t: t.date, reverse=True):
+            if start <= tx.date and (best := self._best_entry(tx)) and best.subentry_id == sub.subentry_id:
+                tx.subscription_id = sub.subentry_id
+                return
 
     async def _async_save(self) -> None:
         await self._store.async_save(
@@ -206,7 +311,7 @@ class SubBudgetManager:
         return (self.next_due(sid) - self.today()).days
 
     def _roll_forward(self) -> bool:
-        """Advance auto-debited subscriptions whose due date has passed (and book them)."""
+        """Book automatic entries on their due day and advance them."""
         today = self.today()
         changed = False
         for sid, sub in self.subscriptions.items():
@@ -214,7 +319,8 @@ class SubBudgetManager:
                 continue
             since = date.fromisoformat(self._state[sid].get("since", today.isoformat()))
             due = self.next_due(sid)
-            while due < today:
+            # booked on the due day itself (standing order / direct debit runs that day)
+            while due <= today:
                 self._state[sid]["last_paid"] = due.isoformat()
                 if due >= since:
                     self._book_subscription(sub, due)
@@ -223,24 +329,37 @@ class SubBudgetManager:
             self._state[sid]["next_due"] = due.isoformat()
         return changed
 
-    async def async_mark_paid(self, sid: str, book: bool = True) -> None:
-        """Settle the current due date; ``book=False`` only advances (already in the balance)."""
+    async def async_mark_paid(self, sid: str, book: bool = True, amount: float | None = None) -> None:
+        """Settle the current due date.
+
+        - ``amount`` given: book exactly that amount (e.g. the real power bill).
+        - variable bill without amount: only mark done; the payment is booked
+          by hand and linked to the bill (by name / payee).
+        - otherwise book the fixed amount; ``book=False`` only advances.
+        """
         sub = self.subscriptions[sid]
+        due = self.next_due(sid)
         self._state[sid]["last_paid"] = self.today().isoformat()
-        self._state[sid]["next_due"] = sub.next_after(self.next_due(sid)).isoformat()
-        if book:
+        self._state[sid]["next_due"] = sub.next_after(due).isoformat()
+        if amount is not None:
+            self._book_subscription(sub, self.today(), amount)
+        elif sub.is_variable:
+            self._link_recent(sub, due)
+        elif book:
             self._book_subscription(sub, self.today())
+        self._refresh_variable()
+        persistent_notification.async_dismiss(self.hass, f"{DOMAIN}_{sid}")
         await self._async_save()
         self.signal()
 
-    def _book_subscription(self, sub: Subscription, day: date) -> None:
+    def _book_subscription(self, sub: Subscription, day: date, amount: float | None = None) -> None:
         """Record a booking for one paid occurrence of a subscription."""
         account_id, card_id = self.resolve_source(sub.payment_source)
         self.transactions.append(
             Transaction(
                 id=ulid_now(),
                 date=day,
-                amount=sub.amount,
+                amount=round(amount, 2) if amount is not None else sub.amount,
                 currency=sub.currency,
                 entry_type=sub.entry_type,
                 account_id=account_id,
@@ -456,6 +575,8 @@ class SubBudgetManager:
             original_currency=original_currency,
         )
         self.transactions.append(tx)
+        if self._link_booking(tx):
+            self._refresh_variable()
         await self._async_save()
         self.signal()
         return tx
@@ -523,6 +644,7 @@ class SubBudgetManager:
             t for t in self.transactions
             if t.id != transaction_id and (match.transfer_id is None or t.transfer_id != match.transfer_id)
         ]
+        self._refresh_variable()
         await self._async_save()
         self.signal()
         return before - len(self.transactions)
@@ -584,8 +706,29 @@ class SubBudgetManager:
         return self.entry.options.get(CONF_BASE_CURRENCY, CURRENCY_CHF)
 
     def budget(self, currency: str, category: str = BUDGET_TOTAL) -> float | None:
+        """Monthly budget. The overall one defaults to the plan (see ``planned_per_month``)."""
         value = self.budgets.get(currency, {}).get(category)
-        return float(value) if value else None
+        if value:
+            return float(value)
+        if category == BUDGET_TOTAL:
+            return self.planned_per_month(currency) or None
+        return None
+
+    def budget_is_auto(self, currency: str) -> bool:
+        """True when the overall budget is taken from the plan (nothing typed in)."""
+        return not self.budgets.get(currency, {}).get(BUDGET_TOTAL)
+
+    def planned_per_month(self, currency: str) -> float:
+        """All recurring expenses of a currency per month (yearly ones spread over 12)."""
+        return float(
+            round(
+                sum(
+                    s.monthly_amount
+                    for s in self.subscriptions.values()
+                    if not s.is_income and s.currency == currency
+                )
+            )
+        )
 
     def category_budgets(self, currency: str) -> dict[str, float]:
         return {
@@ -750,10 +893,31 @@ class SubBudgetManager:
             "days_until": self.days_until(sid),
             "last_paid": (lp.isoformat() if (lp := self.last_paid(sid)) else None),
             "auto_advance": sub.auto_advance,
+            "mode": sub.mode,
+            "mode_label": MODE_LABELS_DE[sub.mode],
+            "badge": self.badge(sub),
+            "abo": sub.abo,
+            "reminders": sub.reminders,
+            "estimate": sub.estimate,
             "notes": sub.notes,
             "paid_from": self.source_label(sub.payment_source),
             "payment_source": sub.payment_source,
         }
+
+    def badge(self, sub: Subscription) -> str:
+        """Short label for lists: how the entry gets settled."""
+        source = self.source_label(sub.payment_source)
+        short = source.split(" · ")[-1] if source else None
+        if sub.mode == MODE_AUTO:
+            text = ("💰 Auto-Eingang" if sub.is_income else "🔄 Auto-Abbuchung") + (f" · {short}" if short else "")
+        elif sub.mode == MODE_VARIABLE:
+            text = ("🧾 Ø echte Zahlungen" if self.has_real_amount(sub.subentry_id) else "🧾 Schätzung") + (
+                f" · {short}" if short else ""
+            )
+        else:
+            text = ("💰 Eingang bestätigen" if sub.is_income else "✋ Manuell") + (f" · {short}" if short else "")
+        # automatic entries are silent by default; mark the ones with a heads-up
+        return text + " · 🔔" if sub.reminders and sub.mode == MODE_AUTO else text
 
     # ------------------------------------------------------------- fixed costs
     def fixed_cost_plan(self) -> dict[str, Any]:
@@ -769,7 +933,6 @@ class SubBudgetManager:
         month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
         year_start, year_end = date(today.year, 1, 1), date(today.year, 12, 31)
         items: list[dict[str, Any]] = []
-        abos = {cur: {"count": 0, "per_month": 0.0, "planned_month": 0.0, "statuses": set()} for cur in CURRENCIES}
         totals = {
             cur: dict.fromkeys(
                 ("monthly", "yearly", "per_month", "per_year", "planned_month",
@@ -798,13 +961,6 @@ class SubBudgetManager:
                 return "overdue" if any(d < today and not paid(d) for d in dates) else "open"
 
             is_monthly = MONTHLY_FACTOR[sub.interval] >= 1
-            is_abo = sub.category in ABO_CATEGORIES
-            if is_abo:
-                grp = abos[sub.currency]
-                grp["count"] += 1
-                grp["per_month"] += sub.monthly_amount
-                grp["planned_month"] += sub.amount * len(month_dates)
-                grp["statuses"].add(status(month_dates))
             t = totals[sub.currency]
             t["monthly" if is_monthly else "yearly"] += sub.monthly_amount * (1 if is_monthly else 12)
             t["per_month"] += sub.monthly_amount
@@ -832,7 +988,10 @@ class SubBudgetManager:
                     "paid_from": self.source_label(sub.payment_source),
                     "category": sub.category,
                     "status": status(month_dates if is_monthly else year_dates),
-                    "abo": is_abo,
+                    "abo": sub.abo,
+                    "mode": sub.mode,
+                    "badge": self.badge(sub),
+                    "variable": sub.is_variable,
                 }
             )
         items.sort(key=lambda i: (i["group"], i["months"][:1] or [13], i["name"].lower()))
@@ -854,17 +1013,6 @@ class SubBudgetManager:
             if item["payee"]:
                 per = payees.setdefault(item["payee"], dict.fromkeys(CURRENCIES, 0.0))
                 per[item["currency"]] = round(per[item["currency"]] + item["per_month"], 2)
-        abo_groups = {}
-        for cur, grp in abos.items():
-            if not grp["count"]:
-                continue
-            sts = grp["statuses"]
-            abo_groups[cur] = {
-                "count": grp["count"],
-                "per_month": round(grp["per_month"], 2),
-                "planned_month": round(grp["planned_month"], 2),
-                "status": next((s for s in ("overdue", "open", "paid") if s in sts), "none"),
-            }
         month_names = ["", "Jan", "Feb", "März", "April", "Mai", "Juni", "Juli", "Aug", "Sept", "Okt", "Nov", "Dez"]
         icons = {"paid": "✅", "open": "⏳", "overdue": "⚠️", "none": "–"}
         rows: dict[str, list[dict[str, Any]]] = {}
@@ -880,34 +1028,10 @@ class SubBudgetManager:
                         "status": icons[i["status"]],
                     }
                     for i in items
-                    if i["currency"] == cur and i["group"] == grp and not i["abo"]
+                    if i["currency"] == cur and i["group"] == grp
                 ]
-            if (ab := abo_groups.get(cur)) is not None:
-                rows[f"{cur.lower()}_monthly"].append(
-                    {
-                        "month": "", "sort": 0, "name": f"Abos ({ab['count']}, Ø pro Monat)",
-                        "amount": ab["per_month"], "to": "–", "status": icons[ab["status"]],
-                    }
-                )
-        for cur in CURRENCIES:
-            # every subscription on its own, next due first
-            rows[f"{cur.lower()}_abos"] = [
-                {
-                    "sort": i["next_due"],
-                    "next_due": f"{i['next_due'][8:10]}.{i['next_due'][5:7]}.{i['next_due'][:4]}",
-                    "name": i["name"],
-                    "interval": INTERVAL_LABELS_DE.get(i["interval"], i["interval"]),
-                    "amount": i["amount"],
-                    "per_month": i["per_month"],
-                    "to": i["paid_from"] or "–",
-                    "status": icons[i["status"]],
-                }
-                for i in sorted(items, key=lambda i: i["next_due"])
-                if i["currency"] == cur and i["abo"]
-            ]
         return {
             "month": today.strftime("%Y-%m"),
-            "abos": abo_groups,
             **rows,
             "year": today.year,
             "items": items,
@@ -962,10 +1086,24 @@ class SubBudgetManager:
             if sub.is_income or sub.currency != currency:
                 continue
             next_due = self.next_due(sub.subentry_id)
-            for day in sub.occurrences(start, end):
-                fixed_planned += sub.amount
-                if day < next_due:
-                    fixed_paid += sub.amount
+            days = list(sub.occurrences(start, end))
+            done = sum(1 for day in days if day < next_due)
+            if not sub.is_variable:
+                fixed_planned += len(days) * sub.amount
+                fixed_paid += done * sub.amount
+                continue
+            # Estimated entry: real linked bookings this month (one bill or
+            # many purchases) replace the estimate once they exist.
+            real = [
+                t.amount for t in self.transactions
+                if t.subscription_id == sub.subentry_id and start <= t.date <= end
+            ]
+            # The running month plans at least the estimate/average, also when
+            # ticked off early (food is ticked on the 1st and filled all month).
+            spent = sum(real)
+            planned = max(spent, len(days) * sub.amount)
+            fixed_planned += planned
+            fixed_paid += spent if real else done * sub.amount
         variable: dict[str, float] = {}
         for t in self.transactions:
             if (
@@ -999,6 +1137,7 @@ class SubBudgetManager:
             "currency": currency,
             "month": start.strftime("%Y-%m"),
             "budget": budget,
+            "budget_auto": self.budget_is_auto(currency),
             "fixed_planned": round(fixed_planned, 2),
             "fixed_paid": round(fixed_paid, 2),
             "fixed_open": round(fixed_planned - fixed_paid, 2),
@@ -1117,14 +1256,30 @@ class SubBudgetManager:
         if self._roll_forward():
             await self._async_save()
         for sub in self.upcoming():
-            if not sub.reminders:
-                continue
-            days = self.days_until(sub.subentry_id)
-            if days == sub.reminder_days or days == 0 or (days < 0 and not sub.auto_advance):
-                await self._async_remind(sub, days)
+            if self.should_remind(sub):
+                await self._async_remind(sub, self.days_until(sub.subentry_id), self._booked_today(sub))
         self.signal()
 
-    async def _async_remind(self, sub: Subscription, days: int) -> None:
+    def should_remind(self, sub: Subscription) -> bool:
+        """Reminder rules per mode.
+
+        - automatic: only when switched on, and then a single note X days before
+          (or, with 0, on the day it was booked); no nagging afterwards
+        - manual / variable: X days before (0 = not before), on the due day and
+          daily while overdue
+        """
+        if not sub.reminders:
+            return False
+        days = self.days_until(sub.subentry_id)
+        if sub.mode == MODE_AUTO:
+            return self._booked_today(sub) if sub.reminder_days == 0 else days == sub.reminder_days
+        return days == sub.reminder_days or days <= 0
+
+    def _booked_today(self, sub: Subscription) -> bool:
+        """Automatic entry that went through today (it is booked at midnight)."""
+        return sub.mode == MODE_AUTO and self.last_paid(sub.subentry_id) == self.today()
+
+    async def _async_remind(self, sub: Subscription, days: int, booked_today: bool = False) -> None:
         info = self.payment_info(sub)
         due = self.next_due(sub.subentry_id)
         if days > 0:
@@ -1137,7 +1292,31 @@ class SubBudgetManager:
         other = CURRENCY_THB if sub.currency == CURRENCY_CHF else CURRENCY_CHF
         converted = info[f"amount_{other.lower()}"]
         extra = f" (≈ {converted:,.2f} {other})" if converted is not None else ""
-        if sub.is_income:
+        source = self.source_label(sub.payment_source)
+        if booked_today:
+            via = f" ({source})" if source else ""
+            if sub.is_income:
+                message = f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} ist heute automatisch eingegangen{via}."
+                title = "ℹ️ Eingang verbucht"
+            else:
+                message = f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} wurde heute automatisch abgebucht{via}."
+                title = "ℹ️ Automatisch abgebucht"
+        elif sub.mode == MODE_AUTO:
+            via = f" von {source}" if source else ""
+            if sub.is_income:
+                message = f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} kommt am {due:%d.%m.%Y} automatisch rein{via} – {when}."
+                title = "ℹ️ Eingang kommt automatisch"
+            else:
+                message = f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} wird am {due:%d.%m.%Y} automatisch abgebucht{via} – {when}."
+                title = "ℹ️ Automatische Abbuchung"
+        elif sub.mode == MODE_VARIABLE:
+            known = "Ø" if self.has_real_amount(sub.subentry_id) else "Schätzung"
+            message = (
+                f"{sub.name}: Rechnung prüfen, Betrag erfassen und bezahlen – fällig am {due:%d.%m.%Y}, {when} "
+                f"({known} ≈ {sub.amount:,.2f} {sub.currency}). Danach in „Zu erledigen“ abhaken."
+            )
+            title = "💰 Eingang prüfen" if sub.is_income else "🧾 Rechnung prüfen"
+        elif sub.is_income:
             message = (
                 f"{sub.name}: {sub.amount:,.2f} {sub.currency}{extra} "
                 f"Eingang erwartet am {due:%d.%m.%Y} – {when}."
@@ -1211,7 +1390,50 @@ class SubBudgetManager:
         # default: first account
         return next(iter(self.accounts), None)
 
+    RECENT_NONE = "– Vorlage wählen –"
+
+    def recent_descriptions(self, limit: int = 30) -> dict[str, Transaction | None]:
+        """Booking texts used before (newest first), plus names of the fixed costs.
+
+        Picking one in the form reuses the exact text, so the same payee
+        always gets the same description.
+        """
+        seen: dict[str, Transaction | None] = {}
+        keys: set[str] = set()
+        for t in sorted(self.transactions, key=lambda t: (t.date, t.id), reverse=True):
+            text = (t.description or "").strip()
+            if not text or t.transfer_id or t.category in NON_BUDGET_CATEGORIES or text.casefold() in keys:
+                continue
+            keys.add(text.casefold())
+            seen[text] = t
+            if len(seen) >= limit:
+                break
+        for sub in sorted(self.subscriptions.values(), key=lambda s: s.name.casefold()):
+            if sub.name.casefold() not in keys:
+                keys.add(sub.name.casefold())
+                seen[sub.name] = None
+        return seen
+
+    def use_recent(self, text: str) -> None:
+        """Fill the form from an earlier booking text (description, category, type, account)."""
+        recent = self.recent_descriptions()
+        if text not in recent:
+            return
+        self.draft["description"] = text
+        tx = recent[text]
+        sub = next((s for s in self.subscriptions.values() if s.name == text), None)
+        if tx is not None:
+            self.draft.update(category=tx.category, entry_type=tx.entry_type, source=tx.card_id or tx.account_id)
+        elif sub is not None:
+            self.draft.update(category=sub.category, entry_type=sub.entry_type)
+            if sub.payment_source:
+                self.draft["source"] = sub.payment_source
+        self.signal()
+
     def set_draft(self, key: str, value: Any) -> None:
+        if key == "mode" and value != self.draft.get("mode"):
+            # Reminder lead time falls back to the new mode's default (auto: none).
+            self.draft.pop("reminder_days", None)
         self.draft[key] = value
         self.signal()
 
@@ -1260,13 +1482,39 @@ class SubBudgetManager:
             "interval": self.draft.get("interval", "monthly"),
             "start_date": (self.draft.get("date") or self.today()).isoformat(),
             "category": self.draft.get("category", "other"),
-            "reminder_days": 3,
-            "reminders": True,
-            "auto_advance": True,
+            "mode": self.draft_mode(),
+            "reminder_days": 0,
         }
+        data["auto_advance"] = data["mode"] == MODE_AUTO  # for older versions
+        self._apply_form_flags(data)
         if source:
             data["payment_source"] = source
         return self.draft["description"].strip(), data
+
+    def draft_mode(self) -> str:
+        mode = self.draft.get("mode")
+        return mode if mode in MODES else MODE_AUTO
+
+    def draft_reminder_days(self) -> int:
+        """Reminder field of the form: -1 off, 0 on the due day, n days before.
+
+        Unset = default of the chosen mode (automatic: off, otherwise on the due day).
+        """
+        days = self.draft.get("reminder_days")
+        if days is None:
+            return REMINDER_OFF if self.draft_mode() == MODE_AUTO else 0
+        return int(days)
+
+    def _apply_form_flags(self, data: dict[str, Any], mode_changed: bool = False) -> None:
+        """Reminders (-1 = off, 0 = on the due day) and the Abo flag from the dashboard form.
+
+        A new mode without an explicit lead time gets that mode's default.
+        """
+        if self.draft.get("reminder_days") is not None or "reminders" not in data or mode_changed:
+            days = self.draft_reminder_days()
+            data["reminders"] = days >= 0
+            if days >= 0:
+                data["reminder_days"] = days
 
     def _check_duplicate(self, name: str, amount: float, exclude: str | None = None) -> None:
         """Refuse a subscription that already exists (same name, or nearly same name and amount)."""
@@ -1330,6 +1578,7 @@ class SubBudgetManager:
     EDIT_NEW = "– nichts gewählt –"
     _FORM_KEYS = (
         "description", "amount", "date", "entry_type", "category", "interval", "currency", "source", "reminder_days",
+        "mode",
     )
 
     def edit_choices(self, kind: str | None = None) -> dict[str, str]:
@@ -1385,10 +1634,13 @@ class SubBudgetManager:
         if kind == "sub":
             sub = self.subscriptions[ident]
             self.draft.update(
-                description=sub.name, amount=sub.amount, date=self.next_due(ident),
+                description=sub.name,
+                amount=sub.estimate if sub.estimate is not None else sub.amount,
+                date=self.next_due(ident),
                 entry_type=sub.entry_type, category=sub.category, interval=sub.interval,
                 source=sub.payment_source,
-                reminder_days=sub.reminder_days if sub.reminders else 0,
+                reminder_days=sub.reminder_days if sub.reminders else REMINDER_OFF,
+                mode=sub.mode,
             )
         elif kind == "tx":
             tx = next(t for t in self.transactions if t.id == ident)
@@ -1432,6 +1684,8 @@ class SubBudgetManager:
         item.category = self.draft.get("category", item.category)
         item.description = (self.draft.get("description") or "").strip()
         item.original_amount, item.original_currency = original_amount, original_currency
+        self._link_booking(item)
+        self._refresh_variable()
         self._clear_edit()
         await self._async_save()
         info = self.transaction_info(item)
@@ -1454,12 +1708,11 @@ class SubBudgetManager:
             entry_type=self.draft.get("entry_type", sub.entry_type),
             category=self.draft.get("category", sub.category),
             interval=self.draft.get("interval", sub.interval),
+            mode=self.draft.get("mode") if self.draft.get("mode") in MODES else sub.mode,
         )
-        if (days := self.draft.get("reminder_days")) is not None:
-            # 0 = no reminders, otherwise "X days before" (+ on the due day and when overdue)
-            data["reminders"] = days > 0
-            if days > 0:
-                data["reminder_days"] = int(days)
+        data["auto_advance"] = data["mode"] == MODE_AUTO  # for older versions
+        # 0 = no reminders, otherwise "X days before" (+ on the due day and when overdue)
+        self._apply_form_flags(data, mode_changed=data["mode"] != sub.mode)
         due = self.draft.get("date")
         current_due = self.next_due(sub.subentry_id)
         # A new date means: the schedule starts again from there.

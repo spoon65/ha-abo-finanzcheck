@@ -17,7 +17,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import SubBudgetConfigEntry
 from .const import CURRENCY_CHF, CURRENCY_THB, DUE_SOON_DAYS
 from .entity import SubBudgetEntity
-from .manager import SubBudgetManager
+from .manager import SubBudgetManager, fmt_money
 from .sensor import month_bounds
 
 
@@ -30,7 +30,7 @@ async def async_setup_entry(
 
 
 class OpenPaymentsTodo(SubBudgetEntity, TodoListEntity):
-    """Expenses due until month end (or within 7 days), incl. overdue.
+    """Manual / variable entries due until month end (or within 7 days), incl. overdue.
 
     Each entry appears once with its next due date; completing it advances
     that entry to its following due date.
@@ -48,25 +48,44 @@ class OpenPaymentsTodo(SubBudgetEntity, TodoListEntity):
 
     @property
     def todo_items(self) -> list[TodoItem]:
+        """Only entries you have to act on: manual payments, bills to check, incomes to confirm.
+
+        Automatic ones (standing orders, direct debits, card subscriptions,
+        fixed income) are booked on their own and stay out of this list.
+        """
         m = self.manager
         horizon = self._horizon()
         items: list[TodoItem] = []
-        for sub in m.upcoming(income=False):
+        for sub in m.upcoming():
+            if not sub.needs_action:
+                continue
             due = m.next_due(sub.subentry_id)
             if due > horizon:
                 continue
             other = CURRENCY_THB if sub.currency == CURRENCY_CHF else CURRENCY_CHF
             conv = m.convert(sub.amount, sub.currency, other)
-            parts = [f"Konto {sub.currency}"]
-            if conv is not None:
-                parts.append(f"≈ {conv:,.2f} {other}")
-            parts.append("Lastschrift" if sub.auto_advance else "manuell bezahlen")
+            parts = [m.source_label(sub.payment_source) or f"Konto {sub.currency}"]
+            if sub.is_variable:
+                known = "Ø" if m.has_real_amount(sub.subentry_id) else "Schätzung"
+                summary = f"{sub.name} – {known} ≈ {fmt_money(sub.amount)} {sub.currency}"
+                parts.append(
+                    "Rechnung prüfen, Betrag als Buchung erfassen und bezahlen, dann abhaken"
+                )
+            else:
+                summary = f"{sub.name} – {fmt_money(sub.amount)} {sub.currency}"
+                if conv is not None:
+                    parts.append(f"≈ {fmt_money(conv)} {other}")
+                parts.append(
+                    "Eingang prüfen, abhaken = verbucht" if sub.is_income else "selbst bezahlen, abhaken = verbucht"
+                )
+            if sub.is_income:
+                summary = f"💰 {summary}"
             if sub.notes:
                 parts.append(sub.notes)
             items.append(
                 TodoItem(
                     uid=sub.subentry_id,
-                    summary=f"{sub.name} – {sub.amount:,.2f} {sub.currency}",
+                    summary=summary,
                     status=TodoItemStatus.NEEDS_ACTION,
                     due=due,
                     description=" · ".join(parts),

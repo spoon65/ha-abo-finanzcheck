@@ -15,6 +15,10 @@ from .const import (
     ENTRY_TYPES,
     EXPENSE_CATEGORIES,
     INTERVALS,
+    MODE_AUTO,
+    MODE_LABELS_DE,
+    MODES,
+    REMINDER_CHOICES,
     TRANSACTION_CATEGORIES,
     TYPE_EXPENSE,
     TYPE_INCOME,
@@ -32,6 +36,10 @@ _LABELS: dict[str, str] = {
     TYPE_EXPENSE: "Ausgabe",
     TYPE_INCOME: "Einnahme",
     "account": "Kontowährung",
+    **MODE_LABELS_DE,
+    "cat": "Nach Kategorie (Streaming / Software)",
+    "yes": "Ja, ist ein Abo",
+    "no": "Nein, Fixkosten",
 }
 SOURCE_ALL = "Alle Konten & Karten"
 
@@ -49,6 +57,7 @@ async def async_setup_entry(
             DraftSelect(m, "form_category", "category", lambda: TRANSACTION_CATEGORIES, "other", "mdi:shape"),
             DraftSelect(m, "form_currency", "currency", lambda: ["account", *CURRENCIES], "account", "mdi:currency-sign"),
             DraftSelect(m, "form_interval", "interval", lambda: INTERVALS, "monthly", "mdi:repeat"),
+            DraftSelect(m, "form_mode", "mode", lambda: MODES, MODE_AUTO, "mdi:robot-outline"),
             DraftSelect(m, "budget_currency", "budget_currency", lambda: CURRENCIES, CURRENCY_CHF, "mdi:currency-sign"),
             DraftSelect(
                 m, "budget_category", "budget_category",
@@ -56,6 +65,8 @@ async def async_setup_entry(
             ),
             MonthSelect(m),
             ListSourceSelect(m),
+            RecentSelect(m),
+            ReminderSelect(m),
             EditSelect(m, "edit_target", "sub"),
             EditSelect(m, "edit_booking", "tx"),
         ]
@@ -200,3 +211,53 @@ class EditSelect(SubBudgetEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         self.manager.select_edit(option, self._kind)
+
+
+class RecentSelect(SubBudgetEntity, SelectEntity):
+    """Earlier booking texts: pick one to reuse the exact same description."""
+
+    _attr_icon = "mdi:history"
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "form_recent")
+
+    @property
+    def options(self) -> list[str]:
+        return [self.manager.RECENT_NONE, *self.manager.recent_descriptions()]
+
+    @property
+    def current_option(self) -> str:
+        text = self.manager.draft.get("description")
+        return text if text in self.manager.recent_descriptions() else self.manager.RECENT_NONE
+
+    async def async_select_option(self, option: str) -> None:
+        self.manager.use_recent(option)
+
+
+class ReminderSelect(SubBudgetEntity, SelectEntity):
+    """When to remind: off, on the due day, or some days before."""
+
+    _attr_icon = "mdi:bell-ring-outline"
+
+    def __init__(self, manager: SubBudgetManager) -> None:
+        super().__init__(manager, "form_reminder")
+
+    @property
+    def options(self) -> list[str]:
+        days = self.manager.draft_reminder_days()
+        labels = list(REMINDER_CHOICES.values())
+        if days not in REMINDER_CHOICES:  # e.g. 10 days set in the settings dialog
+            labels.append(f"{days} Tage vorher")
+        return labels
+
+    @property
+    def current_option(self) -> str:
+        days = self.manager.draft_reminder_days()
+        return REMINDER_CHOICES.get(days, f"{days} Tage vorher")
+
+    async def async_select_option(self, option: str) -> None:
+        days = next((d for d, label in REMINDER_CHOICES.items() if label == option), None)
+        if days is None and option.endswith(" Tage vorher"):
+            days = int(option.split()[0])
+        if days is not None:
+            self.manager.set_draft("reminder_days", days)

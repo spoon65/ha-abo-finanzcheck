@@ -209,7 +209,7 @@ async def test_subentry_flows(hass: HomeAssistant, aioclient_mock: AiohttpClient
     r = await sub.async_configure(
         r["flow_id"],
         {"name": "Swisscom", "amount": 60.0, "currency": "THB", "payment_source": acc_id, "interval": "monthly",
-         "start_date": "2026-12-05", "category": "telecom", "reminder_days": 3, "auto_advance": True},
+         "start_date": "2026-12-05", "category": "telecom", "reminder_days": 3, "mode": "auto"},
     )
     assert r["type"] is FlowResultType.CREATE_ENTRY
     swc = next(v for v in entry.subentries.values() if v.title == "Swisscom")
@@ -310,7 +310,8 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await hass.services.async_call("number", "set_value", {"entity_id": "number.subbudget_budget_amount", "value": 200}, blocking=True)
     await hass.services.async_call("button", "press", {"entity_id": "button.subbudget_save_budget"}, blocking=True)
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.chf_budget_used").attributes["categories"]["food"]["spent"] == 12.5
+    # Migros 12.50 + Gym 30 (automatic, first due today -> booked on its due day)
+    assert hass.states.get("sensor.chf_budget_used").attributes["categories"]["food"]["spent"] == 42.5
     assert hass.states.get("sensor.subbudget_bookings").attributes["last_saved"]["text"] == (
         "Budget Lebensmittel & Haushalt: 200 CHF pro Monat"
     )
@@ -320,7 +321,7 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     await hass.async_block_till_done()
     msel = "select.subbudget_booking_list_month"
     assert hass.states.get(msel).attributes["options"] == ["Aktueller Monat", "10.2026"]
-    assert val(hass, "sensor.subbudget_bookings") == 1
+    assert val(hass, "sensor.subbudget_bookings") == 2  # Migros + Gym (auto, due today)
     await hass.services.async_call("select", "select_option", {"entity_id": msel, "option": "10.2026"}, blocking=True)
     await hass.async_block_till_done()
     assert val(hass, "sensor.subbudget_bookings") == 1
@@ -337,13 +338,19 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     # Budget view: sections, booking table is a plain card (no stack)
     budget = dash["views"][1]
     assert budget["type"] == "sections" and budget["sections"][-2]["column_span"] == 2
+    assert "Monat im Griff" not in json.dumps(budget, ensure_ascii=False)
+    # overview: balances + to-dos | next payments | gauges + month
+    ov = dash["views"][0]
+    assert ov["type"] == "sections" and len(ov["sections"]) == 3
+    assert ov["sections"][0]["cards"][-1]["type"] == "todo-list"
+    assert ov["sections"][2]["cards"][-1]["title"] == "📊 Monat im Griff"
     assert "edit_booking" in json.dumps(budget["sections"][-1]) and "edit_entry" not in json.dumps(budget["sections"][0])
     # new subscriptions appear in the next payments and in the per-subscription list
     from homeassistant.helpers.template import Template
-    nxt = next(c for c in dash["views"][0]["cards"] if c.get("title") == "📅 Nächste Zahlungen")
+    nxt = next(c for sec in dash["views"][0]["sections"] for c in sec["cards"] if c.get("title") == "📅 Nächste Zahlungen")
     assert "Gym" in Template(nxt["content"], hass).async_render(strict=True)
-    abos = hass.states.get("sensor.subbudget_fixed_costs_per_month").attributes["chf_abos"]
-    assert [a["name"] for a in abos] == ["Netflix"] and abos[0]["interval"] == "monatlich"
+    attrs = hass.states.get("sensor.subbudget_fixed_costs_per_month").attributes
+    assert "chf_abos" not in attrs and "abos" not in attrs
     # templates render
     for view in dash["views"]:
         all_cards = [*view.get("cards", []), *(c for sec in view.get("sections", []) for c in sec["cards"])]
@@ -433,9 +440,9 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     assert any("Als Nächstes" in json.dumps(c, ensure_ascii=False) for sec in view["sections"] for c in sec["cards"])
     assert all(c["grid_options"] == {"columns": "full"} for sec in view["sections"] if sec.get("column_span", 1) > 1 for c in sec["cards"])
     assert "Posten bearbeiten" in json.dumps(view)
-    assert st.attributes["abos"] == {"CHF": {"count": 1, "per_month": 20.0, "planned_month": 20.0, "status": "open"}}
-    # rows for table cards; subscriptions folded into one "Abos" line
-    assert [r["name"] for r in st.attributes["chf_monthly"]] == ["Abos (1, Ø pro Monat)"]
+    # rows for table cards; subscriptions are ordinary monthly entries (no separate "Abos" line)
+    assert "abos" not in st.attributes
+    assert [r["name"] for r in st.attributes["chf_monthly"]] == ["Netflix"]
     assert st.attributes["thb_monthly"][0]["to"] == "Fern"
     assert [r["month"] for r in st.attributes["thb_yearly"]] == ["Okt", "Dez"]
     # enhanced dashboard: flex-table + Mushroom, templates render
@@ -445,7 +452,7 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     text = json.dumps(dash)
     assert "custom:flex-table-card" in text and "custom:mushroom-template-card" in text
     assert '"data": "transactions.text"' in text
-    overview = dash["views"][0]["cards"][0]
+    overview = dash["views"][0]["sections"][0]["cards"][0]
     tpl = overview["cards"][1]["cards"][1]
     out = Template(tpl["primary"], hass).async_render({"entity": tpl["entity"]}, strict=True)
     assert out.endswith(" THB") and "'" in out, out
@@ -485,7 +492,10 @@ async def test_month_overview_and_export(
     assert cats["food"]["label"] == "Lebensmittel & Haushalt" and cats["food"]["percent"] == 60.0
     assert cats["mobility"]["budget"] is None
     chf = hass.states.get("sensor.chf_budget_used").attributes["month_overview"]
-    assert chf["budget"] is None and chf["free"] is None and chf["fixed_planned"] == 20
+    # no CHF budget typed in: it follows the plan (recurring CHF expenses per month)
+    assert chf["budget"] == float(hass.states.get("number.chf_monthly_budget").state) > 0
+    assert hass.states.get("number.chf_monthly_budget").attributes["automatic"] is True
+    assert chf["fixed_planned"] == 20 and chf["free"] == chf["budget"] - 20 - chf["variable"]
     assert chf["fixed_paid"] == 0
     # mark paid without booking (balance already includes it): no transaction
     n_tx = len(hass.states.get("sensor.subbudget_bookings").attributes["transactions"])
@@ -502,11 +512,19 @@ async def test_month_overview_and_export(
 
     dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
     from homeassistant.helpers.template import Template
-    card = next(c for c in dash["views"][0]["cards"] if c.get("title") == "📊 Monat im Griff")
+    card = next(c for sec in dash["views"][0]["sections"] for c in sec["cards"] if c.get("title") == "📊 Monat im Griff")
     out = Template(card["content"], hass).async_render(strict=True)
     assert "Frei diesen Monat** | **14'500.00**" in out, out
     assert "Lebensmittel & Haushalt" in out and "▓▓▓▓▓▓░░░░ 60%" in out
-    assert "kein Monatsbudget gesetzt" in out  # CHF
+    assert "kein Monatsbudget gesetzt" not in out  # CHF follows the plan
+    assert "Budget verplant (Ø Fixkosten)" in out
+    # help texts are collapsed (one line) instead of taking dashboard space
+    dumped = json.dumps(dash, ensure_ascii=False)
+    assert dumped.count("<details><summary>ℹ️") >= 3
+    assert "Links kommen als Benachrichtigung" not in json.dumps(
+        [r for v in dash["views"] for sec in v.get("sections", []) for c in sec["cards"] if c["type"] == "entities" for r in c["entities"]],
+        ensure_ascii=False,
+    )
 
     # an export left in the public www folder by v2.6.0 is cleaned up
     legacy = tmp_path / "www" / "subbudget"
@@ -652,8 +670,9 @@ async def test_reminders_to_ntfy(hass: HomeAssistant, aioclient_mock: AiohttpCli
     sel = "select.subbudget_edit_entry"
     opt = next(o for o in hass.states.get(sel).attributes["options"] if "Netflix" in o)
     await call("select", "select_option", {"entity_id": sel, "option": opt})
-    assert val(hass, "number.subbudget_reminder_days_before") == 3
-    await call("number", "set_value", {"entity_id": "number.subbudget_reminder_days_before", "value": 2})
+    # automatic (card) subscription: no reminder by default
+    assert hass.states.get("select.subbudget_reminder").state == "Aus"
+    await call("select", "select_option", {"entity_id": "select.subbudget_reminder", "option": "2 Tage vorher"})
     await call("button", "press", {"entity_id": "button.subbudget_save_change"})
     sub = next(s for s in entry.runtime_data.subscriptions.values() if s.name == "Netflix")
     assert sub.reminder_days == 2 and sub.reminders
@@ -664,7 +683,9 @@ async def test_reminders_to_ntfy(hass: HomeAssistant, aioclient_mock: AiohttpCli
     legacy_calls[:] = netflix(legacy_calls)
     assert entity_calls[0].data["entity_id"] in ("notify.ntfy_finanzen", ["notify.ntfy_finanzen"])
     assert "Netflix" in entity_calls[0].data["message"] and "in 2 Tagen" in entity_calls[0].data["message"]
-    assert legacy_calls[0].data["title"] == "💸 Zahlungserinnerung"
+    # automatic one: only a heads-up, no "please pay"
+    assert legacy_calls[0].data["title"] == "ℹ️ Automatische Abbuchung"
+    assert "automatisch abgebucht von 💳 Visa – in 2 Tagen" in legacy_calls[0].data["message"]
 
     # test message button
     await call("button", "press", {"entity_id": "button.subbudget_send_test_notification"})
@@ -673,7 +694,7 @@ async def test_reminders_to_ntfy(hass: HomeAssistant, aioclient_mock: AiohttpCli
     # 0 = reminders off
     opt = next(o for o in hass.states.get(sel).attributes["options"] if "Netflix" in o)
     await call("select", "select_option", {"entity_id": sel, "option": opt})
-    await call("number", "set_value", {"entity_id": "number.subbudget_reminder_days_before", "value": 0})
+    await call("select", "select_option", {"entity_id": "select.subbudget_reminder", "option": "Aus"})
     await call("button", "press", {"entity_id": "button.subbudget_save_change"})
     sub = next(s for s in entry.runtime_data.subscriptions.values() if s.name == "Netflix")
     assert not sub.reminders
