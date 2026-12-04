@@ -337,12 +337,19 @@ async def test_dashboard_form(hass: HomeAssistant, aioclient_mock: AiohttpClient
     assert '"attribute": "total_thb"' in text and '"type": "conditional"' in text
     # Budget view: sections, booking table is a plain card (no stack)
     budget = dash["views"][1]
-    assert budget["type"] == "sections" and budget["sections"][-2]["column_span"] == 2
-    assert "edit_booking" in json.dumps(budget["sections"][-1]) and "edit_entry" not in json.dumps(budget["sections"][0])
+    assert budget["type"] == "sections" and budget["sections"][-1]["column_span"] == 2
+    assert "Monat im Griff" not in json.dumps(budget, ensure_ascii=False)
+    # overview: balances + to-dos | next payments | gauges + month
+    ov = dash["views"][0]
+    assert ov["type"] == "sections" and len(ov["sections"]) == 3
+    assert ov["sections"][0]["cards"][-1]["type"] == "todo-list"
+    assert ov["sections"][2]["cards"][-1]["title"] == "📊 Monat im Griff"
+    assert "edit_booking" in json.dumps(budget["sections"][2]) and "edit_entry" not in json.dumps(budget["sections"][0])
     # new subscriptions appear in the next payments and in the per-subscription list
     from homeassistant.helpers.template import Template
-    nxt = next(c for c in dash["views"][0]["cards"] if c.get("title") == "📅 Nächste Zahlungen")
+    nxt = next(c for sec in dash["views"][0]["sections"] for c in sec["cards"] if c.get("title") == "📅 Nächste Zahlungen")
     assert "Gym" in Template(nxt["content"], hass).async_render(strict=True)
+    assert "≈" not in nxt["content"] and "Schätzung" not in Template(nxt["content"], hass).async_render(strict=True)
     attrs = hass.states.get("sensor.subbudget_fixed_costs_per_month").attributes
     assert "chf_abos" not in attrs and "abos" not in attrs
     # templates render
@@ -446,7 +453,7 @@ async def test_fixed_cost_plan(hass: HomeAssistant, aioclient_mock: AiohttpClien
     text = json.dumps(dash)
     assert "custom:flex-table-card" in text and "custom:mushroom-template-card" in text
     assert '"data": "transactions.text"' in text
-    overview = dash["views"][0]["cards"][0]
+    overview = dash["views"][0]["sections"][0]["cards"][0]
     tpl = overview["cards"][1]["cards"][1]
     out = Template(tpl["primary"], hass).async_render({"entity": tpl["entity"]}, strict=True)
     assert out.endswith(" THB") and "'" in out, out
@@ -506,7 +513,7 @@ async def test_month_overview_and_export(
 
     dash = await hass.services.async_call(DOMAIN, "get_dashboard", {}, blocking=True, return_response=True)
     from homeassistant.helpers.template import Template
-    card = next(c for c in dash["views"][0]["cards"] if c.get("title") == "📊 Monat im Griff")
+    card = next(c for sec in dash["views"][0]["sections"] for c in sec["cards"] if c.get("title") == "📊 Monat im Griff")
     out = Template(card["content"], hass).async_render(strict=True)
     assert "Frei diesen Monat** | **14'500.00**" in out, out
     assert "Lebensmittel & Haushalt" in out and "▓▓▓▓▓▓░░░░ 60%" in out

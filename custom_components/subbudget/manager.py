@@ -1622,7 +1622,7 @@ class SubBudgetManager:
             tx = next((t for t in self.transactions if t.id == ident), None)
             if tx is not None:
                 return kind, tx
-        raise ServiceValidationError("Bitte zuerst einen Posten (Tab Fixkosten) oder eine Buchung (unter der Buchungsliste) auswählen.")
+        raise ServiceValidationError("Bitte zuerst einen Posten (Tab Fixkosten) oder eine Buchung (Tab Budget & Erfassung, oben rechts) auswählen.")
 
     def select_edit(self, label: str, kind: str | None = None) -> None:
         """Load the chosen subscription/booking into the form fields."""
