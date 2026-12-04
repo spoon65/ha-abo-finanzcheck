@@ -325,12 +325,13 @@ def build_dashboard(
         "{% for s in rows[:12] %}{% set a = s.attributes %}{% set auto = a.get('mode') == 'auto' %}"
         "| {{ s.state[8:10] }}.{{ s.state[5:7] }}.{{ s.state[:4] }} "
         "{% if not auto and a.days_until < 0 %}⚠️{% elif not auto and a.days_until <= 3 %}⏰{% endif %} | "
-        "{{ a.name }}{{ ' 📺' if a.get('abo') }} | {{ '≈ ' if a.get('mode') == 'variable' }}"
+        "{{ a.name }}{{ ' 📺' if a.get('abo') }} | "
         + _SWISS % "a.amount" + " {{ a.currency }} | "
-        "{{ a.get('badge') or a.get('paid_from') or '–' }} |\n{% endfor %}"
+        # No estimate marks here: real amounts get entered as bookings anyway.
+        "{{ (a.get('badge') or a.get('paid_from') or '–')" + _NO_ESTIMATE + " }} |\n{% endfor %}"
         "\n\n" + _help("Symbole", [
-            "🔄 wird automatisch abgebucht · ✋ selbst zahlen · 🧾 Schätzung (Betrag variabel)",
-            "📺 Abo · ≈ geschätzter Betrag · ⏰ bald fällig · ⚠️ überfällig",
+            "🔄 wird automatisch abgebucht · ✋ selbst zahlen und erfassen",
+            "📺 Abo · ⏰ bald fällig · ⚠️ überfällig",
         ]) + 
         "{% else %}Keine anstehenden Zahlungen.{% endif %}"
     )
@@ -433,7 +434,7 @@ def build_dashboard(
             "**Gesamtbudget:** rechnet sich aus den Fixkosten (jährliche durch 12). Eigene Zahl eintippen = fest, 0 = wieder automatisch.",
             "**Kategorie-Budget:** Betrag 0 entfernt es.",
             "**Export:** Links kommen als Benachrichtigung (1 Stunde gültig). Gesichert ist alles auch im HA-Backup.",
-            "**Ändern oder löschen:** Fixkosten im Tab *Fixkosten*, Buchungen neben der Buchungsliste.",
+            "**Ändern oder löschen:** Fixkosten im Tab *Fixkosten*, Buchungen oben rechts (✏️ Buchung ändern / löschen).",
         ])
         if tx_sensor else None
     )
@@ -455,6 +456,8 @@ def build_dashboard(
             for sec in [
                 _section([form, {"type": "markdown", "content": saved_md} if saved_md else None]),
                 _section([budgets, export_card]),
+                # Third column at the top, so it is visible without scrolling.
+                _section([_edit_card(ids, "✏️ Buchung ändern / löschen", booking=True)]),
                 _section(
                     [
                         {"type": "heading", "heading": "📒 Buchungen"},
@@ -469,7 +472,6 @@ def build_dashboard(
                 )
                 if tx_sensor
                 else None,
-                _section([_edit_card(ids, "✏️ Buchung ändern / löschen", booking=True)]),
             ]
             if sec
         ],
@@ -597,6 +599,8 @@ def build_dashboard(
     return {"title": "SubBudget", "views": views}
 
 
+# Lists of upcoming payments show estimated entries like manual ones.
+_NO_ESTIMATE = " | replace('🧾 Schätzung', '✋ Manuell') | replace('🧾 Ø echte Zahlungen', '✋ Manuell')"
 _FMT = "{{% macro f(x) %}}{{{{ '{{:,.2f}}'.format(x or 0) | replace(',', \"'\") }}}}{{% endmacro %}}"
 _MONTHS = "['', 'Jan', 'Feb', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug', 'Sept', 'Okt', 'Nov', 'Dez']"
 _STATUS = "{'paid': '✅', 'open': '⏳', 'overdue': '⚠️', 'none': '📅'}"
@@ -639,7 +643,7 @@ def _fixed_next(entity_id: str, count: int = 6) -> str:
         "{% if items %}<table width=\"100%\">"
         f"{{% for i in items[:{count}] %}}{{% set d = i.next_due %}}"
         "<tr><td>{{ d[8:10] }}.{{ d[5:7] }}.{{ d[:4] }}</td><td>{{ i.name }}</td>"
-        '<td align="right">{{ "≈ " if i.variable }}{{ f(i.amount) }} {{ i.currency }}</td><td>{{ i.badge }}</td></tr>{% endfor %}</table>'
+        '<td align="right">{{ f(i.amount) }} {{ i.currency }}</td><td>{{ i.badge' + _NO_ESTIMATE + ' }}</td></tr>{% endfor %}</table>'
         "{% else %}Keine Fixkosten.{% endif %}"
     )
 
