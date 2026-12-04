@@ -129,8 +129,11 @@ class SourceSelect(SubBudgetEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
+        labels = self._labels()
+        if not labels:
+            return "–"  # no account yet: placeholder instead of "unknown"
         source = self.manager.draft_source()
-        return self._labels().get(source) if source else None
+        return labels.get(source) if source else None
 
     async def async_select_option(self, option: str) -> None:
         for sid, label in self._labels().items():
