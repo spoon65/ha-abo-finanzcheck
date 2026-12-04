@@ -360,22 +360,33 @@ def build_dashboard(
 
     budget_md = _budget_markdown(ids)
 
+    def _section(cards: list[Any], **extra: Any) -> dict[str, Any] | None:
+        cards = [c for c in cards if c]
+        return {"type": "grid", **extra, "cards": cards} if cards else None
+
+    # Three fixed columns: balances + to-dos | next payments | budget gauges + month.
     overview = {
         "title": "Übersicht",
         "path": "subbudget",
-        "cards": [
-            c
-            for c in [
-                _mushroom_balances(m, ids, net_worth, acc_balance)
-                if enhanced
-                else _entities("💰 Kontostände", balances, state_color=False),
-                {"type": "markdown", "title": "📅 Nächste Zahlungen", "content": upcoming_md},
-                {"type": "todo-list", "entity": ids.hub("todo", "open_payments"), "title": "✅ Zu erledigen"}
-                if ids.hub("todo", "open_payments") else None,
-                {"type": "horizontal-stack", "cards": gauges} if gauges else None,
-                {"type": "markdown", "title": "📊 Monat im Griff", "content": budget_md},
+        "type": "sections",
+        "max_columns": 3,
+        "sections": [
+            sec
+            for sec in [
+                _section([
+                    _mushroom_balances(m, ids, net_worth, acc_balance)
+                    if enhanced
+                    else _entities("💰 Kontostände", balances, state_color=False),
+                    {"type": "todo-list", "entity": ids.hub("todo", "open_payments"), "title": "✅ Zu erledigen"}
+                    if ids.hub("todo", "open_payments") else None,
+                ]),
+                _section([{"type": "markdown", "title": "📅 Nächste Zahlungen", "content": upcoming_md}]),
+                _section([
+                    {"type": "horizontal-stack", "cards": gauges} if gauges else None,
+                    {"type": "markdown", "title": "📊 Monat im Griff", "content": budget_md},
+                ]),
             ]
-            if c
+            if sec
         ],
     }
 
@@ -434,10 +445,6 @@ def build_dashboard(
         if ids.hub("button", "export") else [],
     )
 
-    def _section(cards: list[Any], **extra: Any) -> dict[str, Any] | None:
-        cards = [c for c in cards if c]
-        return {"type": "grid", **extra, "cards": cards} if cards else None
-
     planning = {
         "title": "Budget & Erfassung",
         "path": "budget",
@@ -448,7 +455,6 @@ def build_dashboard(
             for sec in [
                 _section([form, {"type": "markdown", "content": saved_md} if saved_md else None]),
                 _section([budgets, export_card]),
-                _section([{"type": "markdown", "title": "📊 Monat im Griff", "content": budget_md}]),
                 _section(
                     [
                         {"type": "heading", "heading": "📒 Buchungen"},
