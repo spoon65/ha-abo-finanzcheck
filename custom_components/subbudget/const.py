@@ -46,12 +46,40 @@ CONF_NOTES: Final = "notes"
 CONF_ENTRY_TYPE: Final = "entry_type"
 CONF_REMINDERS: Final = "reminders"
 CONF_PAYMENT_SOURCE: Final = "payment_source"
+CONF_MODE: Final = "mode"
+CONF_ABO: Final = "abo"
+
+# How a recurring entry is settled
+MODE_AUTO: Final = "auto"  # standing order / direct debit / card / fixed income: booked on its own
+MODE_MANUAL: Final = "manual"  # fixed amount, you pay it yourself and tick it off
+MODE_VARIABLE: Final = "variable"  # bill with changing amount (power, water): check, pay, tick off
+MODES: Final = [MODE_AUTO, MODE_MANUAL, MODE_VARIABLE]
+MODE_LABELS_DE: Final = {
+    MODE_AUTO: "Automatisch (Dauerauftrag / Lastschrift / Karte)",
+    MODE_MANUAL: "Manuell bezahlen (fester Betrag)",
+    MODE_VARIABLE: "Variabler Betrag (Rechnung prüfen)",
+}
+# Real bookings averaged for the estimate of a variable bill
+VARIABLE_AVERAGE_OF: Final = 3
 
 TYPE_EXPENSE: Final = "expense"
 TYPE_INCOME: Final = "income"
 ENTRY_TYPES: Final = [TYPE_EXPENSE, TYPE_INCOME]
 
-DEFAULT_REMINDER_DAYS: Final = 3
+# 0 = on the due day (and daily while overdue)
+DEFAULT_REMINDER_DAYS: Final = 0
+# Reminder choices in the dashboard form: -1 = off, 0 = on the due day, n = n days before
+REMINDER_OFF: Final = -1
+REMINDER_CHOICES: Final = {
+    REMINDER_OFF: "Aus",
+    0: "Am Fälligkeitstag",
+    1: "1 Tag vorher",
+    2: "2 Tage vorher",
+    3: "3 Tage vorher",
+    5: "5 Tage vorher",
+    7: "7 Tage vorher",
+    14: "14 Tage vorher",
+}
 
 INTERVAL_WEEKS: Final = {"weekly": 1, "biweekly": 2}
 INTERVAL_MONTHS: Final = {"monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12}
@@ -125,7 +153,7 @@ INTERVAL_LABELS_DE: Final = {
     "semiannual": "halbjährlich",
     "yearly": "jährlich",
 }
-# Shown as one "Abos" line per currency in the fixed-cost plan.
+# Default of the "Abo" flag (shown as one "Abos" line per currency in the fixed-cost plan).
 ABO_CATEGORIES: Final = ("streaming", "software")
 # Only used for bookings, not for subscriptions
 CATEGORY_TRANSFER: Final = "transfer"

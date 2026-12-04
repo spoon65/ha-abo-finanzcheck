@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -23,13 +25,16 @@ async def async_setup_entry(
             *(BudgetNumber(manager, cur) for cur in CURRENCIES),
             DraftNumber(manager, "form_amount", "amount", "mdi:cash"),
             DraftNumber(manager, "budget_amount", "budget_amount", "mdi:wallet-plus"),
-            ReminderDaysNumber(manager),
         ]
     )
 
 
 class BudgetNumber(SubBudgetEntity, NumberEntity):
-    """Overall monthly spending budget of one currency (0 = no budget)."""
+    """Overall monthly spending budget of one currency.
+
+    Without a typed-in value it follows the plan (all recurring expenses per
+    month); typing a value fixes it, 0 switches back to the plan.
+    """
 
     _attr_icon = "mdi:wallet-outline"
     _attr_mode = NumberMode.BOX
@@ -45,7 +50,13 @@ class BudgetNumber(SubBudgetEntity, NumberEntity):
     def native_value(self) -> float:
         return self.manager.budget(self.account) or 0
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"automatic": self.manager.budget_is_auto(self.account)}
+
     async def async_set_native_value(self, value: float) -> None:
+        if self.manager.budget_is_auto(self.account) and value == self.manager.budget(self.account):
+            return  # unchanged auto value: keep following the plan
         await self.manager.async_set_budget(self.account, value)
 
 
@@ -68,19 +79,3 @@ class DraftNumber(SubBudgetEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         self.manager.set_draft(self._draft_key, value)
-
-
-class ReminderDaysNumber(DraftNumber):
-    """Reminder lead time of the chosen fixed cost (0 = no reminders)."""
-
-    _attr_native_max_value = 60
-    _attr_native_step = 1
-    _attr_native_unit_of_measurement = "d"
-
-    def __init__(self, manager: SubBudgetManager) -> None:
-        super().__init__(manager, "form_reminder_days", "reminder_days", "mdi:bell-ring-outline")
-
-    @property
-    def native_value(self) -> float:
-        value = self.manager.draft.get("reminder_days")
-        return 0 if value is None else value

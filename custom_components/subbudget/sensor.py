@@ -334,15 +334,16 @@ class BudgetUsedSensor(SubBudgetEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        status = self._status()
-        return None if status is None else status["percent"]
+        # Same figure as "Budget verplant" in "Monat im Griff":
+        # fixed costs due this month + variable spending, against the budget.
+        return self.manager.budget_used_percent(self._filter, self._currency)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         status = self._status()
         if status is None:
             return None
-        attrs = {"currency": self._currency, **status}
+        attrs = {"currency": self._currency, **status, "booked_percent": status["percent"]}
         if self._filter is not None:
             attrs["month_overview"] = self.manager.month_overview(self._filter)
         return attrs
@@ -476,8 +477,8 @@ class FixedCostsSensor(SubBudgetEntity, SensorEntity):
     _attr_suggested_display_precision = 2
     _attr_icon = "mdi:calendar-sync"
     _unrecorded_attributes = frozenset({
-        "items", "totals", "converted", "abos", "payees",
-        "chf_yearly", "chf_monthly", "thb_yearly", "thb_monthly", "chf_abos", "thb_abos",
+        "items", "totals", "converted", "payees",
+        "chf_yearly", "chf_monthly", "thb_yearly", "thb_monthly",
     })
 
     def __init__(self, manager: SubBudgetManager) -> None:
@@ -532,15 +533,16 @@ class TransactionsSensor(SubBudgetEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        return len(self.manager.transactions_between(*self.manager.view_bounds()))
+        return len(self.manager.view_transactions())
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         m = self.manager
-        start, end = m.view_bounds()
-        txs = m.transactions_between(start, end)
+        start, _ = m.view_bounds()
+        txs = m.view_transactions()
         return {
             "month": start.strftime("%Y-%m"),
+            "filter": m.source_label(m.view_source) if m.view_source else None,
             "transactions": _tx_list(m, txs),
             "last_saved": m.last_saved,
         }
