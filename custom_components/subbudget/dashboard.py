@@ -412,7 +412,7 @@ def build_dashboard(
         ],
     )
     budgets = _entities(
-        "🎯 Monatsbudgets",
+        "🎯 Monatsbudgets (Obergrenzen)",
         [
             *(_row(ids.cur("number", c, "monthly_budget"), f"Gesamtbudget {c} pro Monat") for c in CURRENCIES),
             {"type": "section", "label": "Pro Kategorie"},
@@ -455,7 +455,11 @@ def build_dashboard(
             sec
             for sec in [
                 _section([form, {"type": "markdown", "content": saved_md} if saved_md else None]),
-                _section([budgets, export_card]),
+                _section([
+                    budgets,
+                    {"type": "markdown", "content": BUDGET_HINT} if budgets else None,
+                    export_card,
+                ]),
                 # Third column at the top, so it is visible without scrolling.
                 _section([_edit_card(ids, "✏️ Buchung ändern / löschen", booking=True)]),
                 _section(
@@ -601,6 +605,10 @@ def build_dashboard(
 
 # Lists of upcoming payments show estimated entries like manual ones.
 _NO_ESTIMATE = " | replace('🧾 Schätzung', '✋ Manuell') | replace('🧾 Ø echte Zahlungen', '✋ Manuell')"
+BUDGET_HINT = (
+    "ℹ️ Budgets sind Obergrenzen zum Ausgeben, keine Zahlungen. "
+    "Fixkosten erfasst du links unter *Als Fixkosten-Posten*."
+)
 _FMT = "{{% macro f(x) %}}{{{{ '{{:,.2f}}'.format(x or 0) | replace(',', \"'\") }}}}{{% endmacro %}}"
 _MONTHS = "['', 'Jan', 'Feb', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug', 'Sept', 'Okt', 'Nov', 'Dez']"
 _STATUS = "{'paid': '✅', 'open': '⏳', 'overdue': '⚠️', 'none': '📅'}"
